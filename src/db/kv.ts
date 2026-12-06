@@ -17,4 +17,5 @@ export const KEYS = {
   cashSession: 'cash.session',
   settings: 'settings',
   saleFolio: 'sales.folio-sequence',
+  printer: 'printing.printer',
 } as const

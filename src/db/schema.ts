@@ -124,6 +124,9 @@ export const sales = sqliteTable(
     itemCount: integer('item_count').notNull(),
     offlineElapsedMinutes: integer('offline_elapsed_minutes').notNull(),
     payload: text('payload', { mode: 'json' }).notNull(),
+    /** Nombre del producto y de la presentación de cada partida, como se vendió: para el ticket. */
+    itemNames: text('item_names', { mode: 'json' }).$type<{ product: string; presentation: string }[]>(),
+    printedAt: text('printed_at'),
   },
   (t) => [index('sales_created').on(t.createdAt)],
 )

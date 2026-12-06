@@ -39,6 +39,12 @@ en Expo Go**: se instala un *development build*.
 
 4. En el panel, *Dispositivos → Generar código QR*, escanéalo con la app y entra con un vendedor.
 
+## Impresora
+
+Fhrhig DVSU023 (58 mm, ESC/POS). Se empareja primero en los ajustes de Bluetooth de Android (contraseña `1234`)
+y luego se elige en *Ajustes → Impresora*, donde hay un ticket de prueba con acentos y ñ. En iOS no se imprime:
+la impresora es Bluetooth clásico y iOS no lo permite sin certificación MFi (§8).
+
 ## Comandos
 
 ```sh
@@ -61,6 +67,8 @@ npm run doctor        # revisa dependencias y configuración de Expo
 | `src/domain/` | Cálculos de venta con decimal.js, idénticos al API |
 | `src/security/` | Identidad del celular y sesión (tokens en el almacenamiento seguro) |
 | `src/catalog/` | Búsqueda local del catálogo |
+| `src/printing/` | Ticket de 58 mm (vista previa y comandos ESC/POS) |
+| `modules/escpos-printer/` | Módulo nativo de Android para imprimir por Bluetooth clásico (SPP) |
 | `contract-tests/` | Copia de `pos-navidad-api/contract-tests`: actualízala cuando cambie allá |
 
 ## Seguridad
