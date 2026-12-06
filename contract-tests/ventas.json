@@ -1,0 +1,125 @@
+{
+  "descripcion": "Ventas completas y devoluciones compartidas entre pos-navidad-api y pos-navidad-app (§5.2, §9.1, §12.1.1). El servidor recalcula cada venta y la rechaza si la app envía otros importes, así que ambos lados deben obtener exactamente estos resultados. Importes y cantidades van como texto.",
+  "version": 1,
+  "redondeo": "HALF_UP",
+  "ventas": [
+    {
+      "nombre": "venta simple sin descuentos",
+      "partidas": [
+        { "precioOriginal": "12.99", "precioFinal": "12.99", "cantidad": "3" },
+        { "precioOriginal": "35.50", "precioFinal": "35.50", "cantidad": "1.25" }
+      ],
+      "descuentoGeneral": null,
+      "esperado": {
+        "partidas": [
+          { "importeOriginal": "38.97", "importePartida": "38.97", "descuentoPartida": "0.00", "parteDescuentoGeneral": "0.00", "neto": "38.97" },
+          { "importeOriginal": "44.38", "importePartida": "44.38", "descuentoPartida": "0.00", "parteDescuentoGeneral": "0.00", "neto": "44.38" }
+        ],
+        "subtotal": "83.35", "descuentosPartida": "0.00", "baseDescuento": "83.35", "descuentoGeneral": "0.00", "total": "83.35"
+      }
+    },
+    {
+      "nombre": "descuento por partida",
+      "partidas": [
+        { "precioOriginal": "100.00", "precioFinal": "90.00", "cantidad": "2" },
+        { "precioOriginal": "50.00", "precioFinal": "50.00", "cantidad": "1" }
+      ],
+      "descuentoGeneral": null,
+      "esperado": {
+        "partidas": [
+          { "importeOriginal": "200.00", "importePartida": "180.00", "descuentoPartida": "20.00", "parteDescuentoGeneral": "0.00", "neto": "180.00" },
+          { "importeOriginal": "50.00", "importePartida": "50.00", "descuentoPartida": "0.00", "parteDescuentoGeneral": "0.00", "neto": "50.00" }
+        ],
+        "subtotal": "250.00", "descuentosPartida": "20.00", "baseDescuento": "230.00", "descuentoGeneral": "0.00", "total": "230.00"
+      }
+    },
+    {
+      "nombre": "descuento general fijo con centavo sobrante",
+      "partidas": [
+        { "precioOriginal": "33.33", "precioFinal": "33.33", "cantidad": "1" },
+        { "precioOriginal": "33.33", "precioFinal": "33.33", "cantidad": "1" },
+        { "precioOriginal": "33.34", "precioFinal": "33.34", "cantidad": "1" }
+      ],
+      "descuentoGeneral": { "tipo": "FIXED", "valor": "10.00" },
+      "esperado": {
+        "partidas": [
+          { "importeOriginal": "33.33", "importePartida": "33.33", "descuentoPartida": "0.00", "parteDescuentoGeneral": "3.33", "neto": "30.00" },
+          { "importeOriginal": "33.33", "importePartida": "33.33", "descuentoPartida": "0.00", "parteDescuentoGeneral": "3.33", "neto": "30.00" },
+          { "importeOriginal": "33.34", "importePartida": "33.34", "descuentoPartida": "0.00", "parteDescuentoGeneral": "3.34", "neto": "30.00" }
+        ],
+        "subtotal": "100.00", "descuentosPartida": "0.00", "baseDescuento": "100.00", "descuentoGeneral": "10.00", "total": "90.00"
+      }
+    },
+    {
+      "nombre": "porcentaje sobre la base ya con descuentos por partida",
+      "partidas": [
+        { "precioOriginal": "100.00", "precioFinal": "80.00", "cantidad": "1" },
+        { "precioOriginal": "19.99", "precioFinal": "19.99", "cantidad": "1" }
+      ],
+      "descuentoGeneral": { "tipo": "PERCENTAGE", "valor": "15" },
+      "esperado": {
+        "partidas": [
+          { "importeOriginal": "100.00", "importePartida": "80.00", "descuentoPartida": "20.00", "parteDescuentoGeneral": "12.00", "neto": "68.00" },
+          { "importeOriginal": "19.99", "importePartida": "19.99", "descuentoPartida": "0.00", "parteDescuentoGeneral": "3.00", "neto": "16.99" }
+        ],
+        "subtotal": "119.99", "descuentosPartida": "20.00", "baseDescuento": "99.99", "descuentoGeneral": "15.00", "total": "84.99"
+      }
+    },
+    {
+      "nombre": "cantidad fraccionaria con descuento general",
+      "partidas": [
+        { "precioOriginal": "89.90", "precioFinal": "89.90", "cantidad": "0.333" }
+      ],
+      "descuentoGeneral": { "tipo": "FIXED", "valor": "0.94" },
+      "esperado": {
+        "partidas": [
+          { "importeOriginal": "29.94", "importePartida": "29.94", "descuentoPartida": "0.00", "parteDescuentoGeneral": "0.94", "neto": "29.00" }
+        ],
+        "subtotal": "29.94", "descuentosPartida": "0.00", "baseDescuento": "29.94", "descuentoGeneral": "0.94", "total": "29.00"
+      }
+    },
+    {
+      "nombre": "descuento del 100 por ciento",
+      "partidas": [
+        { "precioOriginal": "10.00", "precioFinal": "10.00", "cantidad": "1" }
+      ],
+      "descuentoGeneral": { "tipo": "PERCENTAGE", "valor": "100" },
+      "esperado": {
+        "partidas": [
+          { "importeOriginal": "10.00", "importePartida": "10.00", "descuentoPartida": "0.00", "parteDescuentoGeneral": "10.00", "neto": "0.00" }
+        ],
+        "subtotal": "10.00", "descuentosPartida": "0.00", "baseDescuento": "10.00", "descuentoGeneral": "10.00", "total": "0.00"
+      }
+    }
+  ],
+  "ventasInvalidas": [
+    {
+      "nombre": "precio final mayor que el original",
+      "partidas": [ { "precioOriginal": "10.00", "precioFinal": "12.00", "cantidad": "1" } ],
+      "descuentoGeneral": null
+    },
+    {
+      "nombre": "descuento fijo mayor que la base",
+      "partidas": [ { "precioOriginal": "10.00", "precioFinal": "10.00", "cantidad": "1" } ],
+      "descuentoGeneral": { "tipo": "FIXED", "valor": "10.01" }
+    },
+    {
+      "nombre": "porcentaje mayor que 100",
+      "partidas": [ { "precioOriginal": "10.00", "precioFinal": "10.00", "cantidad": "1" } ],
+      "descuentoGeneral": { "tipo": "PERCENTAGE", "valor": "100.01" }
+    },
+    {
+      "nombre": "descuento general en cero",
+      "partidas": [ { "precioOriginal": "10.00", "precioFinal": "10.00", "cantidad": "1" } ],
+      "descuentoGeneral": { "tipo": "FIXED", "valor": "0.00" }
+    }
+  ],
+  "devoluciones": [
+    { "nombre": "primera pieza de tres", "neto": "290.00", "vendido": "3", "devueltoAntes": "0", "importeDevueltoAntes": "0.00", "cantidad": "1", "esperado": "96.67" },
+    { "nombre": "segunda pieza de tres", "neto": "290.00", "vendido": "3", "devueltoAntes": "1", "importeDevueltoAntes": "96.67", "cantidad": "1", "esperado": "96.67" },
+    { "nombre": "la última se lleva el remanente", "neto": "290.00", "vendido": "3", "devueltoAntes": "2", "importeDevueltoAntes": "193.34", "cantidad": "1", "esperado": "96.66" },
+    { "nombre": "todo de una vez", "neto": "290.00", "vendido": "3", "devueltoAntes": "0", "importeDevueltoAntes": "0.00", "cantidad": "3", "esperado": "290.00" },
+    { "nombre": "metros", "neto": "13.80", "vendido": "0.75", "devueltoAntes": "0", "importeDevueltoAntes": "0.00", "cantidad": "0.25", "esperado": "4.60" },
+    { "nombre": "kilos con redondeo", "neto": "29.94", "vendido": "0.333", "devueltoAntes": "0", "importeDevueltoAntes": "0.00", "cantidad": "0.1", "esperado": "8.99" }
+  ]
+}

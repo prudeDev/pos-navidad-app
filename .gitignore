@@ -39,3 +39,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Carpetas nativas: se generan con prebuild (Continuous Native Generation)
+/android
+/ios
+
+# Variables locales
+.env*.local
