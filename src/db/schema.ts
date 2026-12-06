@@ -104,3 +104,26 @@ export const outbox = sqliteTable(
   },
   (t) => [index('outbox_status').on(t.status, t.deviceSequence)],
 )
+
+/**
+ * Ventas hechas en este celular, para el historial, la reimpresión y saber si ya llegaron al
+ * servidor (el estado sale de la operación en `outbox`). `payload` es exactamente lo que se envió.
+ */
+export const sales = sqliteTable(
+  'sales',
+  {
+    id: text('id').primaryKey(),
+    folio: text('folio').notNull().unique(),
+    userId: text('user_id').notNull(),
+    userName: text('user_name').notNull(),
+    cashSessionId: text('cash_session_id').notNull(),
+    createdAt: text('created_at').notNull(),
+    total: text('total').notNull(),
+    cashChange: text('cash_change'),
+    hasTransfer: integer('has_transfer', { mode: 'boolean' }).notNull(),
+    itemCount: integer('item_count').notNull(),
+    offlineElapsedMinutes: integer('offline_elapsed_minutes').notNull(),
+    payload: text('payload', { mode: 'json' }).notNull(),
+  },
+  (t) => [index('sales_created').on(t.createdAt)],
+)

@@ -9,6 +9,7 @@ export type CatalogHit = {
   internalCode: string
   name: string
   unit: string
+  basePrecision: number
   presentations: { id: string; name: string; salePrice: string; factorToBase: string; isBase: boolean }[]
 }
 
@@ -21,7 +22,7 @@ export async function searchCatalog(query: string, limit = 30): Promise<CatalogH
     ? eq(products.id, byBarcode.productId)
     : or(eq(products.internalCode, q.toUpperCase()), and(...terms.map((t) => like(products.searchText, `%${t}%`))))
   const rows = await db()
-    .select({ product: products, unit: units.abbreviation })
+    .select({ product: products, unit: units.abbreviation, precision: units.decimalPrecision })
     .from(products)
     .leftJoin(units, eq(units.code, products.baseUnitCode))
     .where(and(eq(products.active, true), where))
@@ -29,7 +30,7 @@ export async function searchCatalog(query: string, limit = 30): Promise<CatalogH
     .limit(limit)
     .all()
   const hits: CatalogHit[] = []
-  for (const { product, unit } of rows) {
+  for (const { product, unit, precision } of rows) {
     const pres = await db()
       .select()
       .from(presentations)
@@ -41,6 +42,7 @@ export async function searchCatalog(query: string, limit = 30): Promise<CatalogH
       internalCode: product.internalCode,
       name: product.name,
       unit: unit ?? '',
+      basePrecision: precision ?? 0,
       presentations: pres.map((p) => ({ id: p.id, name: p.name, salePrice: p.salePrice, factorToBase: p.factorToBase, isBase: p.isBase })),
     })
   }
