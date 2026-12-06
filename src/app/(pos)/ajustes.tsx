@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { catalogSize } from '@/catalog/search'
 import { Button, Card, Notice, Screen, Title } from '@/components/ui'
 import { APP_VERSION } from '@/config'
+import { selectedPrinter } from '@/printing/printer'
 import { type DeviceIdentity, deviceIdentity } from '@/security/device'
 import { session, useSession } from '@/security/session'
 import { syncNow, useSync } from '@/sync/engine'
@@ -17,6 +19,7 @@ export default function Ajustes() {
   const sync = useSync()
   const [device, setDevice] = useState<DeviceIdentity | null>(null)
   const [products, setProducts] = useState<number | null>(null)
+  const { data: printer } = useQuery({ queryKey: ['printer'], queryFn: selectedPrinter })
   useEffect(() => {
     void deviceIdentity().then(setDevice)
   }, [])
@@ -48,6 +51,9 @@ export default function Ajustes() {
         </Card>
         {sync.status === 'error' && sync.error ? <Notice>{sync.error}</Notice> : null}
         {sync.status === 'offline' ? <Notice tone="warn">Sin conexión con el servidor. Las ventas se guardan aquí y se envían al volver la red.</Notice> : null}
+        <Button variant="white" onPress={() => router.push('/(pos)/impresora')}>
+          {printer ? `Impresora: ${printer.name}` : 'Elegir impresora'}
+        </Button>
         <Button busy={sync.status === 'syncing'} onPress={() => void syncNow()}>
           Sincronizar ahora
         </Button>

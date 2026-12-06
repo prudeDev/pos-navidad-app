@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo'
 import * as Crypto from 'expo-crypto'
 import { db } from '@/db/client'
 import { getValue, KEYS } from '@/db/kv'
@@ -12,6 +13,11 @@ import { currentOffline } from './offline-state'
 import { type PaymentDraft, paymentProblem, toPayload } from './payments'
 
 export class SaleBlocked extends Error {}
+
+export async function isOnline() {
+  const state = await NetInfo.fetch()
+  return state.isConnected === true && state.isInternetReachable !== false
+}
 
 
 /**
@@ -33,6 +39,10 @@ export async function recordSale(input: { lines: CartLine[]; payments: PaymentDr
   )
   const problem = paymentProblem(calc.total, input.payments)
   if (problem) throw new SaleBlocked(problem)
+  // La transferencia se confirma en el servidor antes de entregar (§8): sin red no se acepta.
+  if (input.payments.some((p) => p.method === 'TRANSFER') && !(await isOnline())) {
+    throw new SaleBlocked('Sin conexión no se aceptan transferencias: cobra en efectivo o conéctate al punto de acceso del supervisor.')
+  }
 
   const id = Crypto.randomUUID()
   const createdAt = new Date().toISOString()
@@ -85,6 +95,7 @@ export async function recordSale(input: { lines: CartLine[]; payments: PaymentDr
       itemCount: input.lines.length,
       offlineElapsedMinutes: offline.elapsedMinutes,
       payload,
+      itemNames: input.lines.map((l) => ({ product: l.productName, presentation: l.presentationName })),
     })
     await enqueue(tx, 'SALE', id, payload, input.user.id)
     return { id, folio, total: payload.total, change: payments.some((p) => p.method === 'CASH') ? toAmount(cashChange) : null }

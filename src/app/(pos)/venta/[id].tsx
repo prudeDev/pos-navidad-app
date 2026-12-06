@@ -1,32 +1,57 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
+import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
+import { TicketPreview } from '@/components/TicketPreview'
 import { Button, Card, Notice, Screen, Title } from '@/components/ui'
 import { money } from '@/domain/money'
+import { printingAvailable, printSale, ticketSettings } from '@/printing/printer'
+import { toTicketSale } from '@/printing/saleTicket'
+import { saleTicket } from '@/printing/ticket'
 import { localSale, SYNC_LABEL } from '@/sales/history'
-import type { PaymentPayload } from '@/sales/payments'
 import { useSync } from '@/sync/engine'
 
-type Payload = { items: { lineNumber: number; presentationId: string; quantity: string; finalUnitPrice: string; netLineTotal: string }[]; payments: PaymentPayload[] }
-
-/** Resultado de la venta: folio, cambio y si ya llegó al servidor. */
+/**
+ * Resultado de la venta: cambio, estado de envío y vista previa del ticket. Imprimir es opcional
+ * y se puede repetir; la venta ya quedó guardada antes (§8).
+ */
 export default function Venta() {
   const { id, nueva } = useLocalSearchParams<{ id: string; nueva?: string }>()
+  const queryClient = useQueryClient()
   const lastSyncAt = useSync((s) => s.lastSyncAt)
   const pending = useSync((s) => s.pending)
   const { data: sale } = useQuery({ queryKey: ['sale', id, lastSyncAt, pending], queryFn: () => localSale(id) })
-  if (!sale) return <Screen>{null}</Screen>
-  const payload = sale.payload as Payload
+  const { data: settings } = useQuery({ queryKey: ['ticket-settings', lastSyncAt], queryFn: ticketSettings })
+  const [printing, setPrinting] = useState(false)
+  const [printError, setPrintError] = useState<string | null>(null)
+  if (!sale || !settings) return <Screen>{null}</Screen>
+
+  const lines = saleTicket(toTicketSale(sale), settings)
+  // La mercancía se entrega y el ticket se imprime solo con la transferencia confirmada (§8).
+  const waitingTransfer = sale.hasTransfer
+
+  const print = async () => {
+    setPrinting(true)
+    setPrintError(null)
+    try {
+      await printSale(sale.id, lines)
+      await queryClient.invalidateQueries({ queryKey: ['sale', id] })
+    } catch (e) {
+      setPrintError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPrinting(false)
+    }
+  }
 
   return (
     <Screen>
       <ScrollView contentContainerClassName="gap-4 pb-8">
-        <Title subtitle={new Date(sale.createdAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}>{nueva ? 'Venta registrada' : sale.folio}</Title>
+        <Title subtitle={`Folio ${sale.folio}`}>{nueva ? 'Venta registrada' : 'Venta'}</Title>
         <Card className="items-center">
-          {nueva ? <Text className="text-base text-muted">Folio {sale.folio}</Text> : null}
           <Text className="text-4xl font-bold text-ink">{money(sale.total)}</Text>
           {sale.cashChange && sale.cashChange !== '0.00' ? <Text className="text-3xl font-bold text-pine">Cambio {money(sale.cashChange)}</Text> : null}
         </Card>
+
         {sale.syncStatus === 'REJECTED' ? (
           <Notice>El servidor rechazó la venta: {sale.syncError ?? 'sin detalle'}. Avisa al supervisor.</Notice>
         ) : sale.syncStatus === 'APPLIED' ? (
@@ -34,23 +59,36 @@ export default function Venta() {
         ) : (
           <Notice tone="warn">{SYNC_LABEL[sale.syncStatus ?? 'PENDING']}: se envía sola en cuanto haya conexión.</Notice>
         )}
-        <Card>
-          {payload.payments.map((p) => (
-            <View key={p.id} className="flex-row justify-between">
-              <Text className="text-base text-muted">{p.method === 'CASH' ? `Efectivo (recibido ${money(p.tenderedAmount ?? p.amount)})` : `Transferencia${p.bankName ? ` · ${p.bankName}` : ''}`}</Text>
-              <Text className="text-base font-bold text-ink">{money(p.amount)}</Text>
-            </View>
-          ))}
-          {sale.hasTransfer ? <Text className="text-sm text-muted">La transferencia queda pendiente hasta que el supervisor la confirme.</Text> : null}
-        </Card>
-        <Text className="text-center text-sm text-muted">{sale.itemCount === 1 ? '1 partida' : `${sale.itemCount} partidas`} · vendió {sale.userName}</Text>
-        {nueva ? (
-          <Button onPress={() => router.replace('/(pos)')}>Nueva venta</Button>
-        ) : (
-          <Button variant="white" onPress={() => router.back()}>
-            Volver
-          </Button>
-        )}
+
+        {waitingTransfer ? (
+          <Notice tone="warn">Esperando confirmación de la transferencia: no entregues la mercancía ni el ticket hasta que el supervisor la confirme.</Notice>
+        ) : null}
+
+        <TicketPreview lines={lines} />
+
+        {printError ? <Notice>{printError}</Notice> : null}
+        {sale.printedAt ? <Text className="text-center text-sm text-muted">Ticket impreso a las {new Date(sale.printedAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</Text> : null}
+
+        <View className="gap-3">
+          {!waitingTransfer && sale.syncStatus !== 'REJECTED' ? (
+            printingAvailable ? (
+              <Button busy={printing} onPress={() => void print()}>
+                {sale.printedAt ? 'Reimprimir' : 'Imprimir'}
+              </Button>
+            ) : (
+              <Text className="text-center text-sm text-muted">La impresora Bluetooth solo funciona en Android.</Text>
+            )
+          ) : null}
+          {nueva ? (
+            <Button variant="white" onPress={() => router.replace('/(pos)')}>
+              {sale.printedAt ? 'Nueva venta' : 'No imprimir · Nueva venta'}
+            </Button>
+          ) : (
+            <Button variant="white" onPress={() => router.back()}>
+              Volver
+            </Button>
+          )}
+        </View>
       </ScrollView>
     </Screen>
   )

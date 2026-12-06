@@ -9,7 +9,7 @@ import { type PaymentDraft, paymentProblem } from '@/sales/payments'
 import { useOffline } from '@/sales/useOffline'
 import { useSession } from '@/security/session'
 import { quantityError, useCart } from '@/stores/cart'
-import { syncNow } from '@/sync/engine'
+import { syncNow, useSync } from '@/sync/engine'
 
 type Mode = 'CASH' | 'TRANSFER' | 'MIXED'
 const amountOk = (v: string) => /^\d+(\.\d{1,2})?$/.test(v)
@@ -19,6 +19,7 @@ export default function Carrito() {
   const user = useSession((s) => s.user)
   const cart = useCart()
   const offline = useOffline()
+  const noNetwork = useSync((s) => s.status === 'offline')
   const [mode, setMode] = useState<Mode>('CASH')
   const [tendered, setTendered] = useState('')
   const [cashPart, setCashPart] = useState('')
@@ -105,9 +106,10 @@ export default function Carrito() {
             <Pressable
               key={m}
               accessibilityRole="radio"
-              accessibilityState={{ selected: mode === m }}
+              accessibilityState={{ selected: mode === m, disabled: noNetwork && m !== 'CASH' }}
+              disabled={noNetwork && m !== 'CASH'}
               onPress={() => setMode(m)}
-              className={`h-12 flex-1 items-center justify-center rounded-full ${mode === m ? 'bg-ink' : 'bg-white'}`}
+              className={`h-12 flex-1 items-center justify-center rounded-full ${mode === m ? 'bg-ink' : 'bg-white'} ${noNetwork && m !== 'CASH' ? 'opacity-40' : ''}`}
             >
               <Text className={`font-bold ${mode === m ? 'text-white' : 'text-ink'}`}>{label}</Text>
             </Pressable>
@@ -130,6 +132,7 @@ export default function Carrito() {
           ) : null}
         </Card>
 
+        {noNetwork ? <Text className="text-center text-sm text-muted">Sin conexión solo se cobra en efectivo.</Text> : null}
         {offline?.level === 'blocked' ? <Notice>Pasó el tiempo máximo sin conexión: sincroniza antes de seguir vendiendo.</Notice> : null}
         {error ? <Notice>{error}</Notice> : null}
         <Button busy={busy} disabled={!!problem || !cart.lines.length || offline?.level === 'blocked'} onPress={() => void charge()}>
