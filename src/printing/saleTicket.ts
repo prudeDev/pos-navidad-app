@@ -1,9 +1,10 @@
+import { dec, toAmount } from '@/domain/money'
 import type { LocalSale } from '@/sales/history'
 import type { PaymentPayload } from '@/sales/payments'
 import type { TicketSale } from './ticket'
 
 type Payload = {
-  items: { lineNumber: number; quantity: string; finalUnitPrice: string; lineTotal: string; discountAmount: string }[]
+  items: { lineNumber: number; quantity: string; originalUnitPrice: string; lineTotal: string; discountAmount: string }[]
   saleDiscountTotal: string
   total: string
   payments: PaymentPayload[]
@@ -20,8 +21,9 @@ export function toTicketSale(sale: LocalSale): TicketSale {
       quantity: item.quantity,
       productName: sale.itemNames?.[i]?.product ?? `Partida ${item.lineNumber}`,
       presentationName: sale.itemNames?.[i]?.presentation ?? '',
-      unitPrice: item.finalUnitPrice,
-      lineTotal: item.lineTotal,
+      // Precio de lista e importe sin rebaja; el descuento va en su propio renglón.
+      unitPrice: item.originalUnitPrice,
+      lineTotal: toAmount(dec(item.lineTotal).plus(item.discountAmount)),
       discount: item.discountAmount,
     })),
     saleDiscount: payload.saleDiscountTotal,
