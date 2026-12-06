@@ -18,4 +18,5 @@ export const KEYS = {
   settings: 'settings',
   saleFolio: 'sales.folio-sequence',
   printer: 'printing.printer',
+  pinFailures: 'lock.pin-failures',
 } as const

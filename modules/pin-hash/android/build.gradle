@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.prude.pinhash'
+version = '0.1.0'
+
+android {
+  namespace "dev.prude.pinhash"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // La misma implementación de Argon2 que usa el API (Spring Security la toma de Bouncy Castle).
+  implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+}

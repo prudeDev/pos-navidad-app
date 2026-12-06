@@ -7,6 +7,7 @@ import { Button, Card, Notice, Screen, Title } from '@/components/ui'
 import { APP_VERSION } from '@/config'
 import { selectedPrinter } from '@/printing/printer'
 import { type DeviceIdentity, deviceIdentity } from '@/security/device'
+import { lock } from '@/security/lock'
 import { session, useSession } from '@/security/session'
 import { syncNow, useSync } from '@/sync/engine'
 
@@ -51,6 +52,12 @@ export default function Ajustes() {
         </Card>
         {sync.status === 'error' && sync.error ? <Notice>{sync.error}</Notice> : null}
         {sync.status === 'offline' ? <Notice tone="warn">Sin conexión con el servidor. Las ventas se guardan aquí y se envían al volver la red.</Notice> : null}
+        <Button variant="white" onPress={() => router.push('/(pos)/pin')}>
+          {user?.hasPin ? 'Cambiar mi PIN' : 'Crear mi PIN'}
+        </Button>
+        <Button variant="white" onPress={() => lock.lock()}>
+          Bloquear ahora
+        </Button>
         <Button variant="white" onPress={() => router.push('/(pos)/impresora')}>
           {printer ? `Impresora: ${printer.name}` : 'Elegir impresora'}
         </Button>
