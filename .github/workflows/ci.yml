@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, tipos, pruebas y Expo Doctor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # Incluye los casos de contract-tests/: la app debe calcular igual que el API (§2.2).
+      - run: npm test -- --ci
+      - run: npx expo-doctor
+      # Confirma que Metro arma el bundle (NativeWind, rutas y migraciones .sql).
+      - run: npx expo export --platform android --output-dir dist

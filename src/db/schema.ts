@@ -1,0 +1,106 @@
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+
+/**
+ * Base local del celular (§11.1), cifrada con SQLCipher. Guarda lo necesario para vender sin
+ * internet: catálogo sin costos, usuarios del celular con el hash de su PIN, la sesión de caja,
+ * los parámetros y la cola de operaciones por enviar. Importes y cantidades van como texto.
+ */
+
+export const units = sqliteTable('units', {
+  code: text('code').primaryKey(),
+  name: text('name').notNull(),
+  abbreviation: text('abbreviation').notNull(),
+  allowsFraction: integer('allows_fraction', { mode: 'boolean' }).notNull(),
+  decimalPrecision: integer('decimal_precision').notNull(),
+})
+
+export const categories = sqliteTable('categories', {
+  id: text('id').primaryKey(),
+  parentId: text('parent_id'),
+  name: text('name').notNull(),
+  active: integer('active', { mode: 'boolean' }).notNull(),
+})
+
+export const products = sqliteTable(
+  'products',
+  {
+    id: text('id').primaryKey(),
+    internalCode: text('internal_code').notNull(),
+    name: text('name').notNull(),
+    /** Nombre y código en minúsculas y sin acentos, para buscar rápido sin conexión. */
+    searchText: text('search_text').notNull(),
+    categoryId: text('category_id'),
+    baseUnitCode: text('base_unit_code').notNull(),
+    controlsInventory: integer('controls_inventory', { mode: 'boolean' }).notNull(),
+    imageUrl: text('image_url'),
+    active: integer('active', { mode: 'boolean' }).notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('products_internal_code').on(t.internalCode), index('products_search').on(t.searchText)],
+)
+
+export const presentations = sqliteTable(
+  'presentations',
+  {
+    id: text('id').primaryKey(),
+    productId: text('product_id').notNull(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    factorToBase: text('factor_to_base').notNull(),
+    isBase: integer('is_base', { mode: 'boolean' }).notNull(),
+    saleEnabled: integer('sale_enabled', { mode: 'boolean' }).notNull(),
+    salePrice: text('sale_price').notNull(),
+    active: integer('active', { mode: 'boolean' }).notNull(),
+  },
+  (t) => [index('presentations_product').on(t.productId)],
+)
+
+export const barcodes = sqliteTable('barcodes', {
+  code: text('code').primaryKey(),
+  presentationId: text('presentation_id').notNull(),
+})
+
+/** Usuarios vinculados a este celular, para entrar y autorizar con PIN sin internet (§11.8). */
+export const offlineUsers = sqliteTable('offline_users', {
+  id: text('id').primaryKey(),
+  username: text('username').notNull().unique(),
+  fullName: text('full_name').notNull(),
+  active: integer('active', { mode: 'boolean' }).notNull(),
+  pinHash: text('pin_hash'),
+  roles: text('roles', { mode: 'json' }).$type<string[]>().notNull(),
+  permissions: text('permissions', { mode: 'json' }).$type<string[]>().notNull(),
+  maxDiscountPercent: text('max_discount_percent'),
+})
+
+/** Valores sueltos: cursor de sincronización, sesión de caja abierta, parámetros sin conexión. */
+export const kv = sqliteTable('kv', {
+  key: text('key').primaryKey(),
+  value: text('value', { mode: 'json' }).notNull(),
+})
+
+/**
+ * Cola de operaciones (outbox, §11.4). Cada venta o devolución se guarda aquí en la misma
+ * transacción que la crea y se envía en orden de `deviceSequence`; un reintento manda el mismo
+ * UUID y el servidor no la duplica.
+ */
+export const outbox = sqliteTable(
+  'outbox',
+  {
+    id: text('id').primaryKey(),
+    deviceSequence: integer('device_sequence').notNull().unique(),
+    userId: text('user_id').notNull(),
+    entityType: text('entity_type', { enum: ['SALE', 'RETURN'] }).notNull(),
+    entityId: text('entity_id').notNull(),
+    operationType: text('operation_type').notNull(),
+    schemaVersion: integer('schema_version').notNull(),
+    payload: text('payload', { mode: 'json' }).notNull(),
+    createdAt: text('created_at').notNull(),
+    status: text('status', { enum: ['PENDING', 'APPLIED', 'REJECTED', 'CONFLICT'] }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    errorCode: text('error_code'),
+    response: text('response', { mode: 'json' }),
+    syncedAt: text('synced_at'),
+  },
+  (t) => [index('outbox_status').on(t.status, t.deviceSequence)],
+)
