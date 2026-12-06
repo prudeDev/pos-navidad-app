@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { CameraView, useCameraPermissions } from 'expo-camera'
-import { Link } from 'expo-router'
+import { Link, router } from 'expo-router'
 import { useDeferredValue, useRef, useState } from 'react'
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { searchCatalog } from '@/catalog/search'
 import { Notice, Screen } from '@/components/ui'
-import { money } from '@/domain/money'
+import { dec, money } from '@/domain/money'
+import { calculateSale } from '@/domain/sale'
+import { useOffline } from '@/sales/useOffline'
+import { useCart } from '@/stores/cart'
 import { useSession } from '@/security/session'
 import { useSync } from '@/sync/engine'
 
@@ -18,6 +21,9 @@ export default function Catalogo() {
   const [scanning, setScanning] = useState(false)
   const [permission, requestPermission] = useCameraPermissions()
   const lastScan = useRef(0)
+  const cart = useCart()
+  const offline = useOffline()
+  const total = cart.lines.length ? calculateSale(cart.lines.map((l) => ({ originalUnitPrice: l.unitPrice, finalUnitPrice: l.unitPrice, quantity: /^\d+(\.\d+)?$/.test(l.quantity) ? l.quantity : '0' })), null).total : dec(0)
   const results = useQuery({ queryKey: ['catalog-search', deferred, sync.lastSyncAt], queryFn: () => searchCatalog(deferred) })
 
   return (
@@ -75,6 +81,11 @@ export default function Catalogo() {
       ) : null}
 
       {sync.status === 'error' && sync.error ? <Notice>{sync.error}</Notice> : null}
+      {offline?.level === 'blocked' ? (
+        <Notice>{Number.isFinite(offline.elapsedMinutes) ? `Llevas ${Math.floor(offline.elapsedMinutes / 60)} h ${offline.elapsedMinutes % 60} min sin sincronizar: no se puede vender hasta conectarse.` : 'Falta la primera sincronización: conéctate para descargar el catálogo y la caja.'}</Notice>
+      ) : offline?.level === 'warn' ? (
+        <Notice tone="warn">Llevas {offline.elapsedMinutes} min sin conexión. A los {offline.maxMinutes} min el celular deja de vender.</Notice>
+      ) : null}
 
       <FlatList
         data={results.data ?? []}
@@ -91,14 +102,40 @@ export default function Catalogo() {
               <Text className="text-xs text-muted">{item.internalCode}</Text>
             </View>
             {item.presentations.map((p) => (
-              <View key={p.id} className="flex-row justify-between">
+              <Pressable
+                key={p.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Agregar ${item.name}, ${p.name}`}
+                onPress={() =>
+                  cart.add({ presentationId: p.id, productName: item.name, presentationName: p.name, unitPrice: p.salePrice, factorToBase: p.factorToBase, basePrecision: item.basePrecision })
+                }
+                className="flex-row items-center justify-between rounded-2xl bg-frame px-3 py-3 active:bg-pine-soft"
+              >
                 <Text className="text-base text-ink-2">{p.name}</Text>
-                <Text className="text-base font-bold text-ink">{money(p.salePrice)}</Text>
-              </View>
+                <View className="flex-row items-center gap-3">
+                  <Text className="text-base font-bold text-ink">{money(p.salePrice)}</Text>
+                  <Text className="text-xl font-bold text-pine">+</Text>
+                </View>
+              </Pressable>
             ))}
           </View>
         )}
       />
+      {cart.lines.length ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ver carrito y cobrar"
+          onPress={() => router.push('/(pos)/carrito')}
+          className="mb-2 flex-row items-center justify-between rounded-full bg-pine px-6 py-4 active:opacity-80"
+        >
+          <Text className="text-base font-bold text-white">{cart.lines.length === 1 ? '1 producto' : `${cart.lines.length} productos`}</Text>
+          <Text className="text-lg font-bold text-white">Cobrar {money(total)}</Text>
+        </Pressable>
+      ) : (
+        <Link href="/(pos)/ventas" className="mb-2 py-3 text-center text-base font-bold text-pine">
+          Ventas de hoy
+        </Link>
+      )}
     </Screen>
   )
 }

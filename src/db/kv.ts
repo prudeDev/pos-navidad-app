@@ -16,5 +16,5 @@ export const KEYS = {
   lastPullAt: 'sync.last-pull-at',
   cashSession: 'cash.session',
   settings: 'settings',
-  deviceSequence: 'outbox.device-sequence',
+  saleFolio: 'sales.folio-sequence',
 } as const

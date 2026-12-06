@@ -1,0 +1,92 @@
+import * as Crypto from 'expo-crypto'
+import { db } from '@/db/client'
+import { getValue, KEYS } from '@/db/kv'
+import { kv, sales } from '@/db/schema'
+import { dec, toAmount } from '@/domain/money'
+import { calculateSale } from '@/domain/sale'
+import { deviceIdentity } from '@/security/device'
+import type { CartLine } from '@/stores/cart'
+import { enqueue } from '@/sync/outbox'
+import { formatFolio } from './folio'
+import { currentOffline } from './offline-state'
+import { type PaymentDraft, paymentProblem, toPayload } from './payments'
+
+export class SaleBlocked extends Error {}
+
+
+/**
+ * Registra la venta sin depender de la red: la guarda y la encola en una sola transacción.
+ * El servidor recalcula todo al recibirla; si la app calculara distinto, la rechazaría.
+ */
+export async function recordSale(input: { lines: CartLine[]; payments: PaymentDraft[]; user: { id: string; fullName: string } }) {
+  const device = await deviceIdentity()
+  if (!device) throw new SaleBlocked('Este celular no está registrado.')
+  const session = await getValue<{ id: string; status: string } | null>(KEYS.cashSession)
+  if (!session?.id || session.status === 'CLOSED') throw new SaleBlocked('La caja no está abierta. Pide al supervisor que la abra en el panel.')
+  const offline = await currentOffline()
+  if (offline.level === 'blocked') throw new SaleBlocked('Pasó el tiempo máximo sin conexión: sincroniza antes de seguir vendiendo.')
+  if (input.lines.length === 0) throw new SaleBlocked('El carrito está vacío.')
+
+  const calc = calculateSale(
+    input.lines.map((l) => ({ originalUnitPrice: l.unitPrice, finalUnitPrice: l.unitPrice, quantity: l.quantity })),
+    null,
+  )
+  const problem = paymentProblem(calc.total, input.payments)
+  if (problem) throw new SaleBlocked(problem)
+
+  const id = Crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  const payments = input.payments.map((p) => toPayload(p, Crypto.randomUUID()))
+  const cashChange = payments.filter((p) => p.method === 'CASH').reduce((s, p) => s.plus(p.changeAmount ?? '0'), dec(0))
+
+  return db().transaction(async (tx) => {
+    const last = ((await tx.query.kv.findFirst({ where: (k, { eq }) => eq(k.key, KEYS.saleFolio) }))?.value as number | undefined) ?? 0
+    const folio = formatFolio(device.folioPrefix, last + 1)
+    await tx.insert(kv).values({ key: KEYS.saleFolio, value: last + 1 }).onConflictDoUpdate({ target: kv.key, set: { value: last + 1 } })
+    const payload = {
+      id,
+      folio,
+      cashSessionId: session.id,
+      createdAt,
+      items: input.lines.map((l, i) => {
+        const r = calc.lines[i]!
+        return {
+          id: Crypto.randomUUID(),
+          lineNumber: i + 1,
+          presentationId: l.presentationId,
+          quantity: l.quantity,
+          originalUnitPrice: toAmount(l.unitPrice),
+          finalUnitPrice: toAmount(l.unitPrice),
+          discountAuthorizationId: null,
+          lineTotal: toAmount(r.lineTotal),
+          discountAmount: toAmount(r.discountAmount),
+          saleDiscountShare: toAmount(r.saleDiscountShare),
+          netLineTotal: toAmount(r.netLineTotal),
+        }
+      }),
+      discount: null,
+      subtotal: toAmount(calc.subtotal),
+      itemDiscountTotal: toAmount(calc.itemDiscountTotal),
+      saleDiscountTotal: toAmount(calc.saleDiscountTotal),
+      total: toAmount(calc.total),
+      payments,
+      offlineElapsedMinutes: offline.elapsedMinutes,
+    }
+    await tx.insert(sales).values({
+      id,
+      folio,
+      userId: input.user.id,
+      userName: input.user.fullName,
+      cashSessionId: session.id,
+      createdAt,
+      total: payload.total,
+      cashChange: payments.some((p) => p.method === 'CASH') ? toAmount(cashChange) : null,
+      hasTransfer: payments.some((p) => p.method === 'TRANSFER'),
+      itemCount: input.lines.length,
+      offlineElapsedMinutes: offline.elapsedMinutes,
+      payload,
+    })
+    await enqueue(tx, 'SALE', id, payload, input.user.id)
+    return { id, folio, total: payload.total, change: payments.some((p) => p.method === 'CASH') ? toAmount(cashChange) : null }
+  })
+}
