@@ -6,6 +6,7 @@ import { TicketPreview } from '@/components/TicketPreview'
 import { Button, Card, Notice, Screen, Title } from '@/components/ui'
 import { money } from '@/domain/money'
 import { printingAvailable, printLines, ticketSettings } from '@/printing/printer'
+import { shareTicket } from '@/printing/share'
 import { returnTicket } from '@/printing/ticket'
 import { localReturn, VOUCHER_LABEL } from '@/returns/history'
 import { markReturnPrinted } from '@/returns/record'
@@ -26,6 +27,8 @@ export default function DevolucionResultado() {
   const [printing, setPrinting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
+  // Sin impresora (iPhone) el vale se entrega compartiendo el ticket con su código.
+  const [shared, setShared] = useState(false)
 
   // Al salir se olvida el token.
   useEffect(
@@ -70,7 +73,7 @@ export default function DevolucionResultado() {
   }
 
   const leave = () => {
-    if (needsQr && token && !ret.printedAt && !confirmLeave) return setConfirmLeave(true)
+    if (needsQr && token && !ret.printedAt && !shared && !confirmLeave) return setConfirmLeave(true)
     router.replace('/(pos)')
   }
 
@@ -104,9 +107,22 @@ export default function DevolucionResultado() {
               {ret.printedAt ? 'Reimprimir' : 'Imprimir'}
             </Button>
           ) : null}
-          {confirmLeave ? <Notice tone="warn">El vale no se ha impreso. Si sales, el QR se pierde de este celular y solo el supervisor lo puede volver a generar. Toca otra vez para salir.</Notice> : null}
+          {!needsQr || token ? (
+            <Button
+              variant="white"
+              onPress={() =>
+                void shareTicket(lines, needsQr ? `Vale ${ret.voucherFolio}` : 'Devolución')
+                  .then((ok) => ok && setShared(true))
+                  .catch(() => undefined)
+              }
+            >
+              {needsQr ? 'Compartir vale' : 'Compartir ticket'}
+            </Button>
+          ) : null}
+          {needsQr && token && !printingAvailable ? <Text className="text-center text-sm text-muted">Sin impresora: comparte el vale con el cliente (lleva el código) o que tome foto del QR.</Text> : null}
+          {confirmLeave ? <Notice tone="warn">El vale no se ha impreso ni compartido. Si sales, el QR se pierde de este celular y solo el supervisor lo puede volver a generar. Toca otra vez para salir.</Notice> : null}
           <Button variant="white" onPress={leave}>
-            {ret.printedAt || !needsQr ? 'Listo' : 'No imprimir · Salir'}
+            {ret.printedAt || shared || !needsQr ? 'Listo' : printingAvailable ? 'No imprimir · Salir' : 'Salir sin compartir'}
           </Button>
         </View>
       </ScrollView>

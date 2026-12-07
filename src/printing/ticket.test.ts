@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals'
 import { encodeText, encodeTicket, qrCommands } from './escpos'
-import { columns, previewText, returnTicket, saleTicket, WIDTH, wrap } from './ticket'
+import { columns, previewText, returnTicket, shareText, saleTicket, WIDTH, wrap } from './ticket'
 
 describe('ticket de 58 mm', () => {
   test('los nombres largos se cortan sin perder texto', () => {
@@ -73,5 +73,12 @@ describe('ticket de devolución', () => {
     expect(bytes.slice(-9, -1)).toEqual([0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30])
     // Longitud del dato + 3 en el comando de almacenar.
     expect(bytes.slice(28, 36)).toEqual([0x1d, 0x28, 0x6b, 10, 0, 0x31, 0x50, 0x30])
+  })
+})
+
+describe('ticket para compartir', () => {
+  test('el QR va como código y no hay saltos de papel', () => {
+    const text = shareText([{ text: 'Hola', align: 'center' }, { feed: 2 }, { qr: 'abc_DEF-123' }, { rule: true }])
+    expect(text.split('\n')).toEqual([expect.stringContaining('Hola'), 'Código del vale: abc_DEF-123', '-'.repeat(32)])
   })
 })

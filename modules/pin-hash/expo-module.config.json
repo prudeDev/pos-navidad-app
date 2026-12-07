@@ -1,6 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
   "android": {
     "modules": ["dev.prude.pinhash.PinHashModule"]
+  },
+  "apple": {
+    "modules": ["PinHashModule"]
   }
 }

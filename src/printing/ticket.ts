@@ -103,6 +103,14 @@ export function testTicket(settings: TicketSettings): TicketLine[] {
   ]
 }
 
+/** Texto para compartir el ticket (WhatsApp, mensaje…) donde no hay impresora, como en iPhone. */
+export function shareText(lines: TicketLine[]): string {
+  return lines
+    .filter((l) => !('feed' in l))
+    .map((l) => ('qr' in l ? `Código del vale: ${l.qr}` : previewText(l)))
+    .join('\n')
+}
+
 /** Renglones tal como se verán, para la vista previa. Los `big` ocupan el doble de ancho. */
 export function previewText(line: TicketLine): string {
   if ('rule' in line) return '-'.repeat(WIDTH)
