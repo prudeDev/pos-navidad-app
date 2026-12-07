@@ -6,10 +6,10 @@ import { newId } from '@/lib/id'
  * vendedor y el API la crea ya aprobada. Necesita conexión; sin internet no hay descuentos.
  */
 export type AuthorizationRequest = {
-  requestType: 'ITEM_DISCOUNT' | 'SALE_DISCOUNT'
-  entityType: 'SALE_ITEM' | 'SALE'
+  requestType: 'ITEM_DISCOUNT' | 'SALE_DISCOUNT' | 'CASH_REFUND'
+  entityType: 'SALE_ITEM' | 'SALE' | 'RETURN'
   entityId: string
-  originalAmount: string
+  originalAmount: string | null
   requestedAmount: string
   reason: string
   supervisorUsername: string

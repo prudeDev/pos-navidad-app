@@ -159,6 +159,11 @@ export default function Venta() {
               <Text className="text-center text-sm text-muted">La impresora Bluetooth solo funciona en Android.</Text>
             )
           ) : null}
+          {!nueva && !waitingTransfer && sale.syncStatus !== 'REJECTED' ? (
+            <Button variant="white" onPress={() => router.push({ pathname: '/(pos)/devolucion', params: { folio: sale.folio } })}>
+              Devolver productos
+            </Button>
+          ) : null}
           {nueva ? (
             <Button variant="white" onPress={() => router.replace('/(pos)')}>
               {sale.printedAt ? 'Nueva venta' : 'No imprimir · Nueva venta'}

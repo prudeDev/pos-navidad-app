@@ -138,3 +138,36 @@ export const sales = sqliteTable(
   },
   (t) => [index('sales_created').on(t.createdAt)],
 )
+
+export type ReturnLine = { saleItemId: string; productName: string; presentationName: string; quantity: string; amount: string; restock: boolean }
+
+/**
+ * Devoluciones hechas en este celular (§9). Sirven para descontar lo ya devuelto de las ventas
+ * locales cuando no hay conexión y para mostrar el estado del vale. El token del QR nunca se
+ * guarda aquí (§10.4): solo vive en memoria hasta imprimir el ticket.
+ */
+export const returns = sqliteTable(
+  'returns',
+  {
+    id: text('id').primaryKey(),
+    folio: text('folio').notNull().unique(),
+    saleId: text('sale_id').notNull(),
+    saleFolio: text('sale_folio').notNull(),
+    userName: text('user_name').notNull(),
+    createdAt: text('created_at').notNull(),
+    reason: text('reason').notNull(),
+    lines: text('lines', { mode: 'json' }).$type<ReturnLine[]>().notNull(),
+    totalAmount: text('total_amount').notNull(),
+    cashAmount: text('cash_amount').notNull(),
+    creditAmount: text('credit_amount').notNull(),
+    voucherId: text('voucher_id'),
+    voucherFolio: text('voucher_folio'),
+    voucherExpiresAt: text('voucher_expires_at'),
+    offline: integer('offline', { mode: 'boolean' }).notNull(),
+    /** Del servidor: COMPLETED, IN_REVIEW o CANCELLED; null mientras no llega. */
+    status: text('status'),
+    voucherStatus: text('voucher_status'),
+    printedAt: text('printed_at'),
+  },
+  (t) => [index('returns_sale').on(t.saleId), index('returns_created').on(t.createdAt)],
+)

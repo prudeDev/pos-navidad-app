@@ -7,7 +7,7 @@ import { money } from '@/domain/money'
  */
 export const WIDTH = 32
 
-export type TicketLine = { text: string; align?: 'left' | 'center'; bold?: boolean; big?: boolean } | { rule: true } | { feed: number }
+export type TicketLine = { text: string; align?: 'left' | 'center'; bold?: boolean; big?: boolean } | { rule: true } | { feed: number } | { qr: string }
 
 export type TicketSale = {
   folio: string
@@ -106,8 +106,49 @@ export function testTicket(settings: TicketSettings): TicketLine[] {
 /** Renglones tal como se verán, para la vista previa. Los `big` ocupan el doble de ancho. */
 export function previewText(line: TicketLine): string {
   if ('rule' in line) return '-'.repeat(WIDTH)
-  if ('feed' in line) return ''
+  if ('feed' in line || 'qr' in line) return ''
   if (line.align !== 'center') return line.text
   const width = line.big ? WIDTH / 2 : WIDTH
   return ' '.repeat(Math.max(0, Math.floor((width - line.text.length) / 2))) + line.text
+}
+
+export type TicketReturn = {
+  folio: string
+  saleFolio: string
+  createdAt: string
+  sellerName: string
+  lines: { productName: string; presentationName: string; quantity: string; amount: string }[]
+  cashAmount: string
+  creditAmount: string
+  voucher: { folio: string; token: string | null; expiresAt: string | null; pendingActivation: boolean } | null
+}
+
+/** Ticket de devolución y vale (§8): el QR lleva solo el token, nunca el importe (§10.2). */
+export function returnTicket(r: TicketReturn, settings: TicketSettings): TicketLine[] {
+  const date = new Date(r.createdAt)
+  const out: TicketLine[] = []
+  for (const l of wrap(settings.businessName)) out.push({ text: l, align: 'center', bold: true, big: true })
+  out.push({ text: r.voucher ? 'Devolución y vale' : 'Devolución', align: 'center' }, { rule: true })
+  out.push(...columns('Devolución', r.folio).map(plain), ...columns('Venta', r.saleFolio).map(plain))
+  out.push(...columns(date.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' }), date.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })).map(plain))
+  out.push(...wrap(`Atendió: ${r.sellerName}`).map(plain), { rule: true })
+  for (const l of r.lines) {
+    out.push(...wrap(l.productName).map((t) => ({ text: t, bold: true })))
+    out.push(...columns(`${quantity(l.quantity)} ${l.presentationName}`, money(l.amount)).map(plain))
+  }
+  out.push({ rule: true })
+  if (Number(r.cashAmount) > 0) out.push(...columns('Devuelto en efectivo', money(r.cashAmount)).map((t) => ({ text: t, bold: true })))
+  if (r.voucher) {
+    out.push(...columns('Saldo en vale', money(r.creditAmount)).map((t) => ({ text: t, bold: true })))
+    out.push({ rule: true }, { text: `Vale ${r.voucher.folio}`, align: 'center', bold: true })
+    if (r.voucher.token) out.push({ qr: r.voucher.token })
+    if (r.voucher.expiresAt) {
+      const exp = new Date(r.voucher.expiresAt)
+      out.push(...wrap(`Vence el ${exp.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })} a las ${exp.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`).map((t) => ({ text: t, align: 'center' as const })))
+    }
+    if (r.voucher.pendingActivation) out.push(...wrap('Vale pendiente de activación').map((t) => ({ text: t, align: 'center' as const, bold: true })))
+    out.push(...wrap('Se canjea en compras de la tienda y requiere conexión a internet. No se cambia por efectivo.').map((t) => ({ text: t, align: 'center' as const })))
+  }
+  out.push({ rule: true }, ...wrap('Este ticket no es un comprobante fiscal.').map((t) => ({ text: t, align: 'center' as const })))
+  return out
 }

@@ -17,6 +17,8 @@ export const KEYS = {
   cashSession: 'cash.session',
   settings: 'settings',
   saleFolio: 'sales.folio-sequence',
+  returnFolio: 'returns.folio-sequence',
+  voucherFolio: 'vouchers.folio-sequence',
   printer: 'printing.printer',
   pinFailures: 'lock.pin-failures',
 } as const

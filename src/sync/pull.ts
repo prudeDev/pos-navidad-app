@@ -2,7 +2,7 @@ import { syncChanges } from '@/api/generated/sync-controller/sync-controller'
 import type { Changes } from '@/api/generated/model'
 import { db } from '@/db/client'
 import { getValue, KEYS, setValue } from '@/db/kv'
-import { barcodes, categories, offlineUsers, outbox, presentations, products, units } from '@/db/schema'
+import { barcodes, categories, offlineUsers, outbox, presentations, products, returns, units } from '@/db/schema'
 import { searchable } from '@/domain/search'
 import { eq, inArray } from 'drizzle-orm'
 
@@ -80,6 +80,11 @@ export async function apply(changes: Changes) {
         maxDiscountPercent: u.maxDiscountPercent ?? null,
       }
       await tx.insert(offlineUsers).values(row).onConflictDoUpdate({ target: offlineUsers.id, set: row })
+    }
+    // Estado de las devoluciones de este celular y de sus vales (p. ej. un vale offline que ya se activó).
+    for (const r of changes.returns ?? []) {
+      if (!r.returnId) continue
+      await tx.update(returns).set({ status: r.status ?? null, voucherStatus: r.voucherStatus ?? null }).where(eq(returns.id, r.returnId))
     }
     // El servidor informa el resultado final de operaciones enviadas antes (p. ej. si una revisión las resolvió).
     for (const r of changes.operations ?? []) {

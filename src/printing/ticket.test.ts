@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals'
-import { encodeText, encodeTicket } from './escpos'
-import { columns, previewText, saleTicket, WIDTH, wrap } from './ticket'
+import { encodeText, encodeTicket, qrCommands } from './escpos'
+import { columns, previewText, returnTicket, saleTicket, WIDTH, wrap } from './ticket'
 
 describe('ticket de 58 mm', () => {
   test('los nombres largos se cortan sin perder texto', () => {
@@ -45,5 +45,33 @@ describe('ticket de 58 mm', () => {
     const bytes = Array.from(encodeTicket([{ text: 'Hola' }]))
     expect(bytes.slice(0, 5)).toEqual([0x1b, 0x40, 0x1b, 0x74, 2])
     expect(bytes.slice(-4)).toEqual([0x1d, 0x56, 66, 0])
+  })
+})
+
+describe('ticket de devolución', () => {
+  const r = {
+    folio: 'A01-D000003',
+    saleFolio: 'A01-V000042',
+    createdAt: '2026-12-21T18:30:00Z',
+    sellerName: 'Ana',
+    lines: [{ productName: 'Esfera navideña', presentationName: 'Pieza', quantity: '1.000', amount: '96.67' }],
+    cashAmount: '0.00',
+    creditAmount: '96.67',
+    voucher: { folio: 'A01-Q000002', token: 'tok_abc', expiresAt: '2026-12-25T05:59:59Z', pendingActivation: true },
+  }
+
+  test('contenido del vale (§8)', () => {
+    const lines = returnTicket(r, { businessName: 'Tienda', returnPolicy: '' })
+    const text = lines.map(previewText).join('\n')
+    for (const part of ['A01-D000003', 'A01-V000042', 'Saldo en vale', '$96.67', 'Vale A01-Q000002', 'Vence el', 'pendiente de activación', 'requiere conexión']) expect(text).toContain(part)
+    expect(lines).toContainEqual({ qr: 'tok_abc' })
+    expect(text).not.toContain('tok_abc')
+  })
+
+  test('el QR se manda con los comandos nativos', () => {
+    const bytes = qrCommands('tok_abc')
+    expect(bytes.slice(-9, -1)).toEqual([0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30])
+    // Longitud del dato + 3 en el comando de almacenar.
+    expect(bytes.slice(28, 36)).toEqual([0x1d, 0x28, 0x6b, 10, 0, 0x31, 0x50, 0x30])
   })
 })
