@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@react-native-community/netinfo": "12.0.1",
+    "@sentry/react-native": "~8.28.1",
     "@tanstack/react-query": "^5.108.6",
     "babel-preset-expo": "~58.0.0",
     "decimal.js": "^10.6.0",

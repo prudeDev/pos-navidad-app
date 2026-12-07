@@ -1,7 +1,8 @@
 import NetInfo from '@react-native-community/netinfo'
 import { AppState } from 'react-native'
 import { create } from 'zustand'
-import { errorMessage, OfflineError } from '@/api/http'
+import { ApiError, errorMessage, OfflineError } from '@/api/http'
+import { captureException } from '@/monitoring/sentry'
 import { APP_VERSION } from '@/config'
 import { getValue, KEYS } from '@/db/kv'
 import { session, useSession } from '@/security/session'
@@ -42,6 +43,8 @@ export function syncNow(): Promise<void> {
       useSync.setState({ status: 'idle', lastSyncAt: new Date().toISOString() })
     } catch (e) {
       useSync.setState(e instanceof OfflineError ? { status: 'offline' } : { status: 'error', error: errorMessage(e) })
+      // Los errores del API se ven en el panel; los inesperados del celular van a Sentry.
+      if (!(e instanceof OfflineError) && !(e instanceof ApiError)) captureException(e)
     } finally {
       useSync.setState(await pendingSummary())
     }
