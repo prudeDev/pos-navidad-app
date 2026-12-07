@@ -30,3 +30,13 @@ jobs:
       - run: npx expo-doctor
       # Confirma que Metro arma el bundle (NativeWind, rutas y migraciones .sql).
       - run: npx expo export --platform android --output-dir dist
+
+  argon2-ios:
+    name: Argon2id de iOS contra Node
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y comparar con los vectores
+        run: |
+          swiftc -O modules/pin-hash/ios/Argon2id.swift modules/pin-hash/test/main.swift -o argon2-check
+          ./argon2-check modules/pin-hash/test/vectors.json

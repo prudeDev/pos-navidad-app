@@ -8,6 +8,7 @@ import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
 import { errorMessage } from '@/api/http'
 import { dec, money } from '@/domain/money'
 import { printingAvailable, printSale, ticketSettings } from '@/printing/printer'
+import { shareTicket } from '@/printing/share'
 import { toTicketSale } from '@/printing/saleTicket'
 import { saleTicket } from '@/printing/ticket'
 import { localSale, SYNC_LABEL } from '@/sales/history'
@@ -170,9 +171,12 @@ export default function Venta() {
               <Button busy={printing} onPress={() => void print()}>
                 {sale.printedAt ? 'Reimprimir' : 'Imprimir'}
               </Button>
-            ) : (
-              <Text className="text-center text-sm text-muted">La impresora Bluetooth solo funciona en Android.</Text>
-            )
+            ) : null
+          ) : null}
+          {!waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED' ? (
+            <Button variant="white" onPress={() => void shareTicket(lines, `Ticket ${sale.folio}`).catch(() => undefined)}>
+              Compartir ticket
+            </Button>
           ) : null}
           {!nueva && !waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED' ? (
             <Button variant="white" onPress={() => router.push({ pathname: '/(pos)/devolucion', params: { folio: sale.folio } })}>
@@ -181,7 +185,7 @@ export default function Venta() {
           ) : null}
           {nueva ? (
             <Button variant="white" onPress={() => router.replace('/(pos)')}>
-              {sale.printedAt ? 'Nueva venta' : 'No imprimir · Nueva venta'}
+              {sale.printedAt || !printingAvailable ? 'Nueva venta' : 'No imprimir · Nueva venta'}
             </Button>
           ) : (
             <Button variant="white" onPress={() => router.back()}>

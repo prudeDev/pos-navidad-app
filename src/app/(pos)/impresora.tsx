@@ -21,7 +21,7 @@ export default function Impresora() {
     <Screen>
       <ScrollView contentContainerClassName="gap-4 pb-8">
         <Title subtitle="Primero emparéjala en los ajustes de Bluetooth de Android (contraseña 1234).">Impresora</Title>
-        {!printingAvailable ? <Notice tone="warn">La impresora Bluetooth solo funciona en Android.</Notice> : null}
+        {!printingAvailable ? <Notice tone="warn">En iPhone no se imprime: comparte el ticket desde la venta. La impresora Bluetooth solo funciona en Android.</Notice> : null}
         {devices.error ? <Notice>{devices.error instanceof Error ? devices.error.message : String(devices.error)}</Notice> : null}
         <Card>
           {devices.data?.length === 0 ? <Text className="text-base text-muted">No hay dispositivos emparejados.</Text> : null}
