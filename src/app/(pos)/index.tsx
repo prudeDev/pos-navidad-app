@@ -6,9 +6,8 @@ import { FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { searchCatalog } from '@/catalog/search'
 import { Notice, Screen } from '@/components/ui'
 import { dec, money } from '@/domain/money'
-import { calculateSale } from '@/domain/sale'
 import { useOffline } from '@/sales/useOffline'
-import { useCart } from '@/stores/cart'
+import { cartTotals, useCart } from '@/stores/cart'
 import { useSession } from '@/security/session'
 import { useSync } from '@/sync/engine'
 
@@ -23,7 +22,7 @@ export default function Catalogo() {
   const lastScan = useRef(0)
   const cart = useCart()
   const offline = useOffline()
-  const total = cart.lines.length ? calculateSale(cart.lines.map((l) => ({ originalUnitPrice: l.unitPrice, finalUnitPrice: l.unitPrice, quantity: /^\d+(\.\d+)?$/.test(l.quantity) ? l.quantity : '0' })), null).total : dec(0)
+  const total = cartTotals(cart.lines, cart.saleDiscount)?.total ?? dec(0)
   const results = useQuery({ queryKey: ['catalog-search', deferred, sync.lastSyncAt], queryFn: () => searchCatalog(deferred) })
 
   return (

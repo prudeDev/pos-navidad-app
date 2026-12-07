@@ -1,14 +1,17 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { AuthorizeSheet } from '@/components/Authorize'
 import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
+import type { DiscountType } from '@/domain/sale'
+import { authorize } from '@/sales/authorize'
+import { lineDiscountProblem, linePercent, saleDiscountPreview } from '@/sales/discounts'
 import { dec, money, toAmount } from '@/domain/money'
-import { calculateSale } from '@/domain/sale'
 import { recordSale, SaleBlocked } from '@/sales/record'
 import { type PaymentDraft, paymentProblem } from '@/sales/payments'
 import { useOffline } from '@/sales/useOffline'
 import { useSession } from '@/security/session'
-import { quantityError, useCart } from '@/stores/cart'
+import { type CartLine, cartTotals, quantityError, useCart } from '@/stores/cart'
 import { syncNow, useSync } from '@/sync/engine'
 
 type Mode = 'CASH' | 'TRANSFER' | 'MIXED'
@@ -28,8 +31,12 @@ export default function Carrito() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [discountLine, setDiscountLine] = useState<CartLine | null>(null)
+  const [saleDiscountOpen, setSaleDiscountOpen] = useState(false)
+
   const invalid = cart.lines.find((l) => quantityError(l))
-  const total = invalid || !cart.lines.length ? dec(0) : calculateSale(cart.lines.map((l) => ({ originalUnitPrice: l.unitPrice, finalUnitPrice: l.unitPrice, quantity: l.quantity })), null).total
+  const totals = invalid ? null : cartTotals(cart.lines, cart.saleDiscount)
+  const total = totals?.total ?? dec(0)
 
   const payments: PaymentDraft[] = (() => {
     const transfer = (amount: string): PaymentDraft => ({ method: 'TRANSFER', amount, bankName, reference })
@@ -47,7 +54,7 @@ export default function Carrito() {
     setBusy(true)
     setError(null)
     try {
-      const sale = await recordSale({ lines: cart.lines, payments, user: { id: user.id, fullName: user.fullName ?? user.username ?? '' } })
+      const sale = await recordSale({ saleId: cart.saleId, lines: cart.lines, saleDiscount: cart.saleDiscount, payments, user: { id: user.id, fullName: user.fullName ?? user.username ?? '' } })
       cart.clear()
       void syncNow()
       router.replace({ pathname: '/(pos)/venta/[id]', params: { id: sale.id, nueva: '1' } })
@@ -71,8 +78,23 @@ export default function Carrito() {
                   <View className="flex-1">
                     <Text className="text-base font-bold text-ink">{l.productName}</Text>
                     <Text className="text-sm text-muted">
-                      {l.presentationName} · {money(l.unitPrice)}
+                      {l.presentationName} ·{' '}
+                      {l.discount ? (
+                        <>
+                          <Text className="line-through">{money(l.unitPrice)}</Text> <Text className="font-bold text-pine">{money(l.discount.finalUnitPrice)}</Text>
+                        </>
+                      ) : (
+                        money(l.unitPrice)
+                      )}
                     </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={noNetwork && !l.discount}
+                      onPress={() => (l.discount ? cart.setLineDiscount(l.key, undefined) : setDiscountLine(l))}
+                      className="self-start py-1"
+                    >
+                      <Text className={`text-sm font-bold ${l.discount ? 'text-red-ink' : noNetwork ? 'text-faint' : 'text-pine'}`}>{l.discount ? 'Quitar descuento' : 'Descuento'}</Text>
+                    </Pressable>
                   </View>
                   <TextInput
                     accessibilityLabel={`Cantidad de ${l.productName}`}
@@ -89,11 +111,41 @@ export default function Carrito() {
               </View>
             )
           })}
+          {totals && (totals.itemDiscountTotal.gt(0) || cart.saleDiscount) ? (
+            <>
+              <View className="flex-row justify-between">
+                <Text className="text-base text-muted">Subtotal</Text>
+                <Text className="text-base text-ink">{money(totals.subtotal)}</Text>
+              </View>
+              {totals.itemDiscountTotal.gt(0) ? (
+                <View className="flex-row justify-between">
+                  <Text className="text-base text-muted">Descuentos por producto</Text>
+                  <Text className="text-base text-pine">-{money(totals.itemDiscountTotal)}</Text>
+                </View>
+              ) : null}
+              {cart.saleDiscount ? (
+                <View className="flex-row items-center justify-between">
+                  <Pressable accessibilityRole="button" onPress={() => cart.setSaleDiscount(null)}>
+                    <Text className="text-base text-muted">
+                      Descuento general{cart.saleDiscount.type === 'PERCENTAGE' ? ` ${cart.saleDiscount.value} %` : ''} · <Text className="font-bold text-red-ink">Quitar</Text>
+                    </Text>
+                  </Pressable>
+                  <Text className="text-base text-pine">-{money(totals.saleDiscountTotal)}</Text>
+                </View>
+              ) : null}
+            </>
+          ) : null}
           <View className="flex-row items-baseline justify-between">
             <Text className="text-lg text-muted">Total</Text>
             <Text className="text-3xl font-bold text-ink">{money(total)}</Text>
           </View>
         </Card>
+
+        {!cart.saleDiscount && cart.lines.length && totals ? (
+          <Button variant="white" disabled={noNetwork} onPress={() => setSaleDiscountOpen(true)}>
+            {noNetwork ? 'Descuento general (requiere conexión)' : 'Descuento general'}
+          </Button>
+        ) : null}
 
         <View className="flex-row gap-2">
           {(
@@ -143,6 +195,121 @@ export default function Carrito() {
           Seguir agregando
         </Button>
       </ScrollView>
+      <LineDiscountSheet line={discountLine} onClose={() => setDiscountLine(null)} />
+      <SaleDiscountSheet visible={saleDiscountOpen} onClose={() => setSaleDiscountOpen(false)} />
     </Screen>
+  )
+}
+
+/** Rebaja del precio de una partida: el supervisor autoriza el precio final exacto (§5.3). */
+function LineDiscountSheet({ line, onClose }: { line: CartLine | null; onClose: () => void }) {
+  const setLineDiscount = useCart((s) => s.setLineDiscount)
+  const [price, setPrice] = useState('')
+  const [reason, setReason] = useState('')
+  const problem = line ? lineDiscountProblem(line.unitPrice, price) : null
+  return (
+    <AuthorizeSheet
+      visible={!!line}
+      title="Descuento en producto"
+      canSubmit={!!line && !problem && !!reason.trim()}
+      onClose={() => (setPrice(''), setReason(''), onClose())}
+      onAuthorize={async ({ username, pin }) => {
+        if (!line) return
+        const finalUnitPrice = toAmount(price)
+        const authorizationId = await authorize({
+          requestType: 'ITEM_DISCOUNT',
+          entityType: 'SALE_ITEM',
+          entityId: line.key,
+          originalAmount: toAmount(line.unitPrice),
+          requestedAmount: finalUnitPrice,
+          reason: reason.trim(),
+          supervisorUsername: username,
+          supervisorPin: pin,
+        })
+        setLineDiscount(line.key, { finalUnitPrice, authorizationId, reason: reason.trim() })
+        setPrice('')
+        setReason('')
+      }}
+    >
+      {line ? (
+        <>
+          <Text className="text-base text-ink">
+            {line.productName} · {line.presentationName}
+          </Text>
+          <Text className="text-sm text-muted">Precio de lista {money(line.unitPrice)}</Text>
+          <Field
+            label="Precio nuevo por unidad"
+            keyboardType="decimal-pad"
+            value={price}
+            onChangeText={(v) => setPrice(v.replace(',', '.'))}
+            error={price && problem ? problem : null}
+            hint={price && !problem ? `Rebaja de ${linePercent(line.unitPrice, price)} %` : undefined}
+          />
+          <Field label="Motivo" value={reason} onChangeText={setReason} maxLength={500} />
+        </>
+      ) : null}
+    </AuthorizeSheet>
+  )
+}
+
+/** Descuento general al cobrar, fijo o por porcentaje, sobre lo que queda tras las rebajas (§5.3). */
+function SaleDiscountSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { lines, saleId, setSaleDiscount } = useCart()
+  const [type, setType] = useState<DiscountType>('PERCENTAGE')
+  const [value, setValue] = useState('')
+  const [reason, setReason] = useState('')
+  const preview = saleDiscountPreview(lines, type, value)
+  const ok = !('problem' in preview)
+  return (
+    <AuthorizeSheet
+      visible={visible}
+      title="Descuento general"
+      canSubmit={ok && !!reason.trim()}
+      onClose={() => (setValue(''), setReason(''), onClose())}
+      onAuthorize={async ({ username, pin }) => {
+        if ('problem' in preview) return
+        const authorizationId = await authorize({
+          requestType: 'SALE_DISCOUNT',
+          entityType: 'SALE',
+          entityId: saleId,
+          originalAmount: preview.base,
+          requestedAmount: preview.amount,
+          reason: reason.trim(),
+          supervisorUsername: username,
+          supervisorPin: pin,
+        })
+        setSaleDiscount({ type, value: type === 'FIXED' ? toAmount(value) : value, amount: preview.amount, authorizationId, reason: reason.trim() })
+        setValue('')
+        setReason('')
+      }}
+    >
+      <View className="flex-row gap-2">
+        {(
+          [
+            ['PERCENTAGE', 'Porcentaje'],
+            ['FIXED', 'Importe fijo'],
+          ] as const
+        ).map(([t, label]) => (
+          <Pressable
+            key={t}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: type === t }}
+            onPress={() => (setType(t), setValue(''))}
+            className={`h-12 flex-1 items-center justify-center rounded-full ${type === t ? 'bg-ink' : 'bg-frame'}`}
+          >
+            <Text className={`font-bold ${type === t ? 'text-white' : 'text-ink'}`}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Field
+        label={type === 'PERCENTAGE' ? 'Porcentaje' : 'Importe'}
+        keyboardType="decimal-pad"
+        value={value}
+        onChangeText={(v) => setValue(v.replace(',', '.'))}
+        error={value && 'problem' in preview ? preview.problem : null}
+        hint={'amount' in preview ? `Descuento de ${money(preview.amount)} (${preview.percent} %) sobre ${money(preview.base)}` : undefined}
+      />
+      <Field label="Motivo" value={reason} onChangeText={setReason} maxLength={500} />
+    </AuthorizeSheet>
   )
 }

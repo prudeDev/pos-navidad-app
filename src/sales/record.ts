@@ -1,12 +1,11 @@
 import NetInfo from '@react-native-community/netinfo'
-import * as Crypto from 'expo-crypto'
 import { db } from '@/db/client'
 import { getValue, KEYS } from '@/db/kv'
 import { kv, sales } from '@/db/schema'
 import { dec, toAmount } from '@/domain/money'
-import { calculateSale } from '@/domain/sale'
+import { newId } from '@/lib/id'
 import { deviceIdentity } from '@/security/device'
-import type { CartLine } from '@/stores/cart'
+import { type CartLine, cartTotals, finalPrice, type SaleDiscount } from '@/stores/cart'
 import { enqueue } from '@/sync/outbox'
 import { formatFolio } from './folio'
 import { currentOffline } from './offline-state'
@@ -24,7 +23,7 @@ export async function isOnline() {
  * Registra la venta sin depender de la red: la guarda y la encola en una sola transacción.
  * El servidor recalcula todo al recibirla; si la app calculara distinto, la rechazaría.
  */
-export async function recordSale(input: { lines: CartLine[]; payments: PaymentDraft[]; user: { id: string; fullName: string } }) {
+export async function recordSale(input: { saleId: string; lines: CartLine[]; saleDiscount: SaleDiscount | null; payments: PaymentDraft[]; user: { id: string; fullName: string } }) {
   const device = await deviceIdentity()
   if (!device) throw new SaleBlocked('Este celular no está registrado.')
   const session = await getValue<{ id: string; status: string } | null>(KEYS.cashSession)
@@ -33,10 +32,9 @@ export async function recordSale(input: { lines: CartLine[]; payments: PaymentDr
   if (offline.level === 'blocked') throw new SaleBlocked('Pasó el tiempo máximo sin conexión: sincroniza antes de seguir vendiendo.')
   if (input.lines.length === 0) throw new SaleBlocked('El carrito está vacío.')
 
-  const calc = calculateSale(
-    input.lines.map((l) => ({ originalUnitPrice: l.unitPrice, finalUnitPrice: l.unitPrice, quantity: l.quantity })),
-    null,
-  )
+  const calc = cartTotals(input.lines, input.saleDiscount)
+  if (!calc) throw new SaleBlocked('Revisa las cantidades.')
+  if (input.saleDiscount && !calc.saleDiscountTotal.eq(input.saleDiscount.amount)) throw new SaleBlocked('El descuento general cambió: pide la autorización otra vez.')
   const problem = paymentProblem(calc.total, input.payments)
   if (problem) throw new SaleBlocked(problem)
   // La transferencia se confirma en el servidor antes de entregar (§8): sin red no se acepta.
@@ -44,9 +42,9 @@ export async function recordSale(input: { lines: CartLine[]; payments: PaymentDr
     throw new SaleBlocked('Sin conexión no se aceptan transferencias: cobra en efectivo o conéctate al punto de acceso del supervisor.')
   }
 
-  const id = Crypto.randomUUID()
+  const id = input.saleId
   const createdAt = new Date().toISOString()
-  const payments = input.payments.map((p) => toPayload(p, Crypto.randomUUID()))
+  const payments = input.payments.map((p) => toPayload(p, newId()))
   const cashChange = payments.filter((p) => p.method === 'CASH').reduce((s, p) => s.plus(p.changeAmount ?? '0'), dec(0))
 
   return db().transaction(async (tx) => {
@@ -61,20 +59,29 @@ export async function recordSale(input: { lines: CartLine[]; payments: PaymentDr
       items: input.lines.map((l, i) => {
         const r = calc.lines[i]!
         return {
-          id: Crypto.randomUUID(),
+          id: l.key,
           lineNumber: i + 1,
           presentationId: l.presentationId,
           quantity: l.quantity,
           originalUnitPrice: toAmount(l.unitPrice),
-          finalUnitPrice: toAmount(l.unitPrice),
-          discountAuthorizationId: null,
+          finalUnitPrice: toAmount(finalPrice(l)),
+          discountAuthorizationId: l.discount?.authorizationId ?? null,
           lineTotal: toAmount(r.lineTotal),
           discountAmount: toAmount(r.discountAmount),
           saleDiscountShare: toAmount(r.saleDiscountShare),
           netLineTotal: toAmount(r.netLineTotal),
         }
       }),
-      discount: null,
+      discount: input.saleDiscount
+        ? {
+            id: newId(),
+            type: input.saleDiscount.type,
+            value: input.saleDiscount.type === 'FIXED' ? toAmount(input.saleDiscount.value) : input.saleDiscount.value,
+            discountAmount: toAmount(calc.saleDiscountTotal),
+            authorizationId: input.saleDiscount.authorizationId,
+            reason: input.saleDiscount.reason,
+          }
+        : null,
       subtotal: toAmount(calc.subtotal),
       itemDiscountTotal: toAmount(calc.itemDiscountTotal),
       saleDiscountTotal: toAmount(calc.saleDiscountTotal),
