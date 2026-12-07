@@ -15,5 +15,7 @@ Pod::Spec.new do |s|
   s.dependency 'Sodium', '~> 0.9.1'
 
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
+  # El pod Sodium trae libsodium.a en un xcframework pero, con pods estáticos, no lo enlaza a la app.
+  s.user_target_xcconfig = { 'OTHER_LDFLAGS' => '$(inherited) -lsodium' }
   s.source_files = '**/*.{h,m,mm,swift}'
 end
