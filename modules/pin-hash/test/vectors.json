@@ -1,0 +1,65 @@
+[
+  {
+    "pin": "482910",
+    "salt": "AQEBAQEBAQEBAQEBAQEBAQ==",
+    "memoryKiB": 65536,
+    "iterations": 3,
+    "parallelism": 1,
+    "length": 32,
+    "hash": "aRsVeY0NZEA306NXPhC8owJ7ShSKeu8R6qX6s2zui5A="
+  },
+  {
+    "pin": "482911",
+    "salt": "AgICAgICAgICAgICAgICAg==",
+    "memoryKiB": 32,
+    "iterations": 3,
+    "parallelism": 1,
+    "length": 32,
+    "hash": "HcVeSPvJ9kDUrBqmrVdSOdkzjqTeclG97ZrN2o4yP8w="
+  },
+  {
+    "pin": "482912",
+    "salt": "AwMDAwMDAwMDAwMDAwMDAw==",
+    "memoryKiB": 64,
+    "iterations": 1,
+    "parallelism": 1,
+    "length": 32,
+    "hash": "9fVeLPyYdQksnrarN66PNKvlWwahhKPEOD7oxz9lN64="
+  },
+  {
+    "pin": "482913",
+    "salt": "BAQEBAQEBAQEBAQEBAQEBA==",
+    "memoryKiB": 40,
+    "iterations": 3,
+    "parallelism": 2,
+    "length": 32,
+    "hash": "M2CrvK0uyWHxNgcKusrcueEWrXVYC0ldlTW4C9Io4Ro="
+  },
+  {
+    "pin": "482914",
+    "salt": "BQUFBQUFBQUFBQUFBQUFBQ==",
+    "memoryKiB": 256,
+    "iterations": 2,
+    "parallelism": 1,
+    "length": 16,
+    "hash": "BjE7/JQyBWtKtW0ZIq6qjA=="
+  },
+  {
+    "pin": "482915",
+    "salt": "BgYGBgYGBgYGBgYGBgYGBg==",
+    "memoryKiB": 300,
+    "iterations": 3,
+    "parallelism": 1,
+    "length": 100,
+    "hash": "zT1dak5JDPSf/mnAMMHfsA0jxJn2GjecxBkKVpzOATyiMagIqZ+soXefcK2vKuNwWcQj2ISfkY0XyeLqdmcVtw+bRdMXBz4X0JMGXA6/4Pe+w4mDZtXx95hrk2pHX2qO4GbQEg=="
+  },
+  {
+    "pin": "482916",
+    "salt": "BwcHBwcHBwcHBwcHBwcHBw==",
+    "memoryKiB": 8,
+    "iterations": 1,
+    "parallelism": 1,
+    "length": 32,
+    "hash": "27k652CXSvltmz10c/SPp3K7RWaa1VHayyGQHJr+irs="
+  }
+]
