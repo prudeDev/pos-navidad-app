@@ -3,6 +3,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import { Link, router } from 'expo-router'
 import { useDeferredValue, useRef, useState } from 'react'
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native'
+import { knownSession } from '@/cash/session'
 import { searchCatalog } from '@/catalog/search'
 import { Notice, Screen } from '@/components/ui'
 import { dec, money } from '@/domain/money'
@@ -23,6 +24,7 @@ export default function Catalogo() {
   const cart = useCart()
   const offline = useOffline()
   const total = cartTotals(cart.lines, cart.saleDiscount)?.total ?? dec(0)
+  const cash = useQuery({ queryKey: ['cash-known', sync.lastSyncAt], queryFn: knownSession })
   const results = useQuery({ queryKey: ['catalog-search', deferred, sync.lastSyncAt], queryFn: () => searchCatalog(deferred) })
 
   return (
@@ -80,6 +82,13 @@ export default function Catalogo() {
       ) : null}
 
       {sync.status === 'error' && sync.error ? <Notice>{sync.error}</Notice> : null}
+      {cash.isSuccess && cash.data?.status !== 'OPEN' && sync.lastSyncAt ? (
+        <Link href="/(pos)/caja" asChild>
+          <Pressable accessibilityRole="button">
+            <Notice tone="warn">No hay caja abierta: no se puede cobrar. Toca para ver la caja.</Notice>
+          </Pressable>
+        </Link>
+      ) : null}
       {offline?.level === 'blocked' ? (
         <Notice>{Number.isFinite(offline.elapsedMinutes) ? `Llevas ${Math.floor(offline.elapsedMinutes / 60)} h ${offline.elapsedMinutes % 60} min sin sincronizar: no se puede vender hasta conectarse.` : 'Falta la primera sincronización: conéctate para descargar el catálogo y la caja.'}</Notice>
       ) : offline?.level === 'warn' ? (
