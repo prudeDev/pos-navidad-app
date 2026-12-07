@@ -37,6 +37,10 @@ export function encodeTicket(lines: TicketLine[]): Uint8Array {
       out.push(ESC, 0x64, line.feed)
       continue
     }
+    if ('qr' in line) {
+      out.push(...qrCommands(line.qr))
+      continue
+    }
     out.push(ESC, 0x61, line.align === 'center' ? 1 : 0)
     out.push(ESC, 0x45, line.bold ? 1 : 0)
     out.push(GS, 0x21, line.big ? 0x11 : 0x00)
@@ -45,6 +49,21 @@ export function encodeTicket(lines: TicketLine[]): Uint8Array {
   out.push(ESC, 0x61, 0, ESC, 0x45, 0, GS, 0x21, 0)
   out.push(ESC, 0x64, 4, GS, 0x56, 66, 0) // avanzar y cortar
   return Uint8Array.from(out)
+}
+
+/** QR nativo de la impresora (modelo 2, corrección M), centrado. */
+export function qrCommands(data: string): number[] {
+  const bytes = encodeText(data)
+  const len = bytes.length + 3
+  return [
+    ESC, 0x61, 1,
+    GS, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0,
+    GS, 0x28, 0x6b, 3, 0, 0x31, 0x43, 6,
+    GS, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x31,
+    GS, 0x28, 0x6b, len & 0xff, len >> 8, 0x31, 0x50, 0x30, ...bytes,
+    GS, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30,
+    0x0a,
+  ]
 }
 
 export function toBase64(bytes: Uint8Array): string {

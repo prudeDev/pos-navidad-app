@@ -131,9 +131,14 @@ export default function Catalogo() {
           <Text className="text-lg font-bold text-white">Cobrar {money(total)}</Text>
         </Pressable>
       ) : (
-        <Link href="/(pos)/ventas" className="mb-2 py-3 text-center text-base font-bold text-pine">
-          Ventas de hoy
-        </Link>
+        <View className="mb-2 flex-row justify-center gap-8">
+          <Link href="/(pos)/ventas" className="py-3 text-base font-bold text-pine">
+            Ventas de hoy
+          </Link>
+          <Link href="/(pos)/devolucion" className="py-3 text-base font-bold text-pine">
+            Devolución
+          </Link>
+        </View>
       )}
     </Screen>
   )
