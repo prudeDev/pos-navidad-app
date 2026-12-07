@@ -37,4 +37,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-camera', { cameraPermission: 'La cámara se usa para escanear códigos de barras, el QR de registro y los vales.', recordAudioAndroid: false }],
   ],
   experiments: { typedRoutes: true },
+  owner: 'prudedev',
+  extra: { eas: { projectId: '4e9417ac-efb5-42e2-ad6e-81b7861cf538' } },
 })
