@@ -158,11 +158,24 @@ enum Argon2id {
   }
 
   static func toWords(_ b: [UInt8]) -> [UInt64] {
-    (0..<(b.count / 8)).map { w in (0..<8).reduce(UInt64(0)) { $0 | UInt64(b[w * 8 + $1]) << (8 * UInt64($1)) } }
+    var out = [UInt64](repeating: 0, count: b.count / 8)
+    for w in 0..<out.count {
+      var x: UInt64 = 0
+      for k in 0..<8 {
+        let byte = UInt64(b[w * 8 + k])
+        x |= byte << UInt64(8 * k)
+      }
+      out[w] = x
+    }
+    return out
   }
 
   static func fromWords(_ w: [UInt64]) -> [UInt8] {
-    w.flatMap { x in (0..<8).map { UInt8((x >> (8 * UInt64($0))) & 0xff) } }
+    var out = [UInt8](repeating: 0, count: w.count * 8)
+    for i in 0..<w.count {
+      for k in 0..<8 { out[i * 8 + k] = UInt8(truncatingIfNeeded: w[i] >> UInt64(8 * k)) }
+    }
+    return out
   }
 }
 
