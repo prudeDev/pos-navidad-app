@@ -27,7 +27,8 @@ export async function recordSale(input: { saleId: string; lines: CartLine[]; sal
   const device = await deviceIdentity()
   if (!device) throw new SaleBlocked('Este celular no está registrado.')
   const session = await getValue<{ id: string; status: string } | null>(KEYS.cashSession)
-  if (!session?.id || session.status === 'CLOSED') throw new SaleBlocked('La caja no está abierta. Pide al supervisor que la abra en el panel.')
+  // Con la sesión en cierre provisional o cerrada ya no se vende en ella (§7.4): hay que esperar la siguiente.
+  if (!session?.id || session.status !== 'OPEN') throw new SaleBlocked('La caja no está abierta. Pide al supervisor que la abra.')
   const offline = await currentOffline()
   if (offline.level === 'blocked') throw new SaleBlocked('Pasó el tiempo máximo sin conexión: sincroniza antes de seguir vendiendo.')
   if (input.lines.length === 0) throw new SaleBlocked('El carrito está vacío.')

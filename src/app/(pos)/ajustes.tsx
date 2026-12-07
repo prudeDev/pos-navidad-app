@@ -52,6 +52,9 @@ export default function Ajustes() {
         </Card>
         {sync.status === 'error' && sync.error ? <Notice>{sync.error}</Notice> : null}
         {sync.status === 'offline' ? <Notice tone="warn">Sin conexión con el servidor. Las ventas se guardan aquí y se envían al volver la red.</Notice> : null}
+        <Button variant="white" onPress={() => router.push('/(pos)/caja')}>
+          Caja
+        </Button>
         <Button variant="white" onPress={() => router.push('/(pos)/pin')}>
           {user?.hasPin ? 'Cambiar mi PIN' : 'Crear mi PIN'}
         </Button>
