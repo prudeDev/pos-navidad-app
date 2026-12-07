@@ -105,6 +105,8 @@ export const outbox = sqliteTable(
   (t) => [index('outbox_status').on(t.status, t.deviceSequence)],
 )
 
+export type ServerPayment = { id: string; method: string; amount: string; tenderedAmount: string | null; changeAmount: string | null; status: string }
+
 /**
  * Ventas hechas en este celular, para el historial, la reimpresión y saber si ya llegaron al
  * servidor (el estado sale de la operación en `outbox`). `payload` es exactamente lo que se envió.
@@ -127,6 +129,12 @@ export const sales = sqliteTable(
     /** Nombre del producto y de la presentación de cada partida, como se vendió: para el ticket. */
     itemNames: text('item_names', { mode: 'json' }).$type<{ product: string; presentation: string }[]>(),
     printedAt: text('printed_at'),
+    /** Estado de la transferencia según el servidor: PENDING hasta que el supervisor la confirme o rechace (§8). */
+    transferStatus: text('transfer_status', { enum: ['PENDING', 'CONFIRMED', 'REJECTED'] }),
+    /** Saldo por cobrar según el servidor (tras rechazar una transferencia). */
+    balanceDue: text('balance_due'),
+    /** Pagos como los tiene el servidor (con su estado), para el ticket después de confirmar o cobrar el saldo. */
+    serverPayments: text('server_payments', { mode: 'json' }).$type<ServerPayment[]>(),
   },
   (t) => [index('sales_created').on(t.createdAt)],
 )

@@ -23,7 +23,7 @@ export async function authorize(request: AuthorizationRequest): Promise<string> 
 }
 
 export function authorizationError(error: unknown): string {
-  if (error instanceof OfflineError) return 'Sin conexión no se pueden autorizar descuentos.'
+  if (error instanceof OfflineError) return 'Se necesita conexión para que el supervisor autorice.'
   if (!(error instanceof ApiError)) return 'Ocurrió un error inesperado.'
   switch (error.code) {
     case 'INVALID_SUPERVISOR_CREDENTIALS':
@@ -35,7 +35,7 @@ export function authorizationError(error: unknown): string {
     case 'SELF_AUTHORIZATION':
       return 'Nadie puede autorizar su propio descuento: debe hacerlo otro supervisor.'
     case 'SUPERVISOR_NOT_ALLOWED':
-      return 'Ese usuario no puede autorizar descuentos.'
+      return 'Ese usuario no tiene permiso para autorizar esto.'
     default:
       return error.message
   }
