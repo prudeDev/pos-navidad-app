@@ -45,6 +45,15 @@ Fhrhig DVSU023 (58 mm, ESC/POS). Se empareja primero en los ajustes de Bluetooth
 y luego se elige en *Ajustes → Impresora*, donde hay un ticket de prueba con acentos y ñ. En iOS no se imprime:
 la impresora es Bluetooth clásico y iOS no lo permite sin certificación MFi (§8).
 
+## Errores (Sentry)
+
+La app manda sus errores a Sentry solo si el build trae `EXPO_PUBLIC_SENTRY_DSN`, y nunca en desarrollo.
+No se envían tokens, PIN, contraseñas, referencias bancarias ni nombres (§17.6): solo el id del usuario y el
+código del celular.
+
+Para que los errores muestren el código original, sube los source maps: crea en EAS los secretos
+`SENTRY_ORG`, `SENTRY_PROJECT` y `SENTRY_AUTH_TOKEN` y quita `SENTRY_DISABLE_AUTO_UPLOAD` de `eas.json`.
+
 ## Comandos
 
 ```sh

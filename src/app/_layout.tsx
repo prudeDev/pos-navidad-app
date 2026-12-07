@@ -8,14 +8,27 @@ import { ActivityIndicator, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import migrations from '../../drizzle/migrations'
 import { type Database, openDatabase } from '@/db/client'
-import { session } from '@/security/session'
+import { identify, initMonitoring, wrap } from '@/monitoring/sentry'
+import { deviceIdentity } from '@/security/device'
+import { session, useSession } from '@/security/session'
+
+initMonitoring()
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
 /** Prepara la base cifrada, aplica sus migraciones y recupera la sesión antes de mostrar nada. */
-export default function RootLayout() {
+function RootLayout() {
   const [database, setDatabase] = useState<Database | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // Sentry solo conoce el id del usuario y el código del celular.
+  useEffect(
+    () =>
+      useSession.subscribe((state, prev) => {
+        if (state.user?.id !== prev.user?.id) void deviceIdentity().then((d) => identify(state.user, d?.deviceCode))
+      }),
+    [],
+  )
 
   useEffect(() => {
     openDatabase().then(setDatabase, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
@@ -58,3 +71,5 @@ function Fatal({ message }: { message: string }) {
     </View>
   )
 }
+
+export default wrap(RootLayout)

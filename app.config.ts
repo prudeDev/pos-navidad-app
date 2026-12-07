@@ -32,6 +32,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-secure-store',
     // La base local va cifrada con SQLCipher (§17.6); no funciona en Expo Go, solo en el dev build.
     ['expo-sqlite', { useSQLCipher: true }],
+    // Sube los source maps en EAS Build si existen SENTRY_ORG, SENTRY_PROJECT y SENTRY_AUTH_TOKEN (secretos de EAS).
+    '@sentry/react-native/expo',
     ['expo-camera', { cameraPermission: 'La cámara se usa para escanear códigos de barras, el QR de registro y los vales.', recordAudioAndroid: false }],
   ],
   experiments: { typedRoutes: true },
