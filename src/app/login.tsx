@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Text } from 'react-native'
 import { errorMessage } from '@/api/http'
 import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
 import { forgetDevice } from '@/security/device'
+import { lock } from '@/security/lock'
 import { session } from '@/security/session'
 
 function loginError(code: string, message: string): string {
@@ -35,6 +36,7 @@ export default function Login() {
         setPassword('')
         return setError({ code: failure.code, message: failure.message })
       }
+      await lock.unlocked()
       router.replace('/(pos)')
     } catch (e) {
       setError({ code: 'OFFLINE', message: errorMessage(e) })
