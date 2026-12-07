@@ -28,6 +28,11 @@ export function toTicketSale(sale: LocalSale): TicketSale {
     })),
     saleDiscount: payload.saleDiscountTotal,
     total: payload.total,
-    payments: payload.payments.map((p) => ({ method: p.method, amount: p.amount, tenderedAmount: p.tenderedAmount, changeAmount: p.changeAmount })),
+    // Con la versión del servidor se omite la transferencia rechazada y aparece el saldo cobrado después.
+    payments: sale.serverPayments
+      ? sale.serverPayments
+          .filter((p) => p.status !== 'REJECTED' && (p.method === 'CASH' || p.method === 'TRANSFER'))
+          .map((p) => ({ method: p.method as 'CASH' | 'TRANSFER', amount: p.amount, tenderedAmount: p.tenderedAmount, changeAmount: p.changeAmount }))
+      : payload.payments.map((p) => ({ method: p.method, amount: p.amount, tenderedAmount: p.tenderedAmount, changeAmount: p.changeAmount })),
   }
 }

@@ -6,6 +6,7 @@ import { APP_VERSION } from '@/config'
 import { getValue, KEYS } from '@/db/kv'
 import { session, useSession } from '@/security/session'
 import { pendingSummary, push } from './outbox'
+import { refreshOpenTransfers } from '@/sales/transfers'
 import { pull } from './pull'
 import { send } from '@/api/http'
 
@@ -33,7 +34,10 @@ export function syncNow(): Promise<void> {
     try {
       if (!session.accessToken()) await session.refresh()
       await push()
-      if (session.accessToken()) await pull()
+      if (session.accessToken()) {
+        await pull()
+        await refreshOpenTransfers()
+      }
       await heartbeat()
       useSync.setState({ status: 'idle', lastSyncAt: new Date().toISOString() })
     } catch (e) {

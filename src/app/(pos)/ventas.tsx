@@ -32,6 +32,9 @@ export default function Ventas() {
                 <Text className="text-base font-bold text-ink">{item.folio}</Text>
                 <Text className="text-sm text-muted">
                   {new Date(item.createdAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} · <Text className={TONE[item.syncStatus ?? 'PENDING']}>{SYNC_LABEL[item.syncStatus ?? 'PENDING']}</Text>
+                  {item.hasTransfer && item.transferStatus !== 'CONFIRMED' ? (
+                    <Text className={item.transferStatus === 'REJECTED' ? 'text-red-ink' : 'text-amber-ink'}>{item.transferStatus === 'REJECTED' ? ' · Saldo por cobrar' : ' · Transferencia por confirmar'}</Text>
+                  ) : null}
                 </Text>
               </View>
               <Text className="text-lg font-bold text-ink">{money(item.total)}</Text>

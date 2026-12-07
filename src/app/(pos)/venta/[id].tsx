@@ -1,15 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
+import { AuthorizeSheet } from '@/components/Authorize'
 import { TicketPreview } from '@/components/TicketPreview'
-import { Button, Card, Notice, Screen, Title } from '@/components/ui'
-import { money } from '@/domain/money'
+import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
+import { errorMessage } from '@/api/http'
+import { dec, money } from '@/domain/money'
 import { printingAvailable, printSale, ticketSettings } from '@/printing/printer'
 import { toTicketSale } from '@/printing/saleTicket'
 import { saleTicket } from '@/printing/ticket'
 import { localSale, SYNC_LABEL } from '@/sales/history'
-import { useSync } from '@/sync/engine'
+import type { PaymentPayload } from '@/sales/payments'
+import { collectCash, confirmTransfer, refreshSale, rejectTransfer } from '@/sales/transfers'
+import { syncNow, useSync } from '@/sync/engine'
 
 /**
  * Resultado de la venta: cambio, estado de envío y vista previa del ticket. Imprimir es opcional
@@ -24,11 +28,31 @@ export default function Venta() {
   const { data: settings } = useQuery({ queryKey: ['ticket-settings', lastSyncAt], queryFn: ticketSettings })
   const [printing, setPrinting] = useState(false)
   const [printError, setPrintError] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<'confirm' | 'reject' | null>(null)
+  const [rejectReason, setRejectReason] = useState('')
+  const [tendered, setTendered] = useState('')
+  const [collecting, setCollecting] = useState(false)
+  const [transferError, setTransferError] = useState<string | null>(null)
+  const noNetwork = useSync((s) => s.status === 'offline')
+  const transferStatus = sale ? (sale.transferStatus ?? (sale.hasTransfer ? 'PENDING' : null)) : null
+  const reload = () => queryClient.invalidateQueries({ queryKey: ['sale', id] })
+
+  // Si el supervisor la confirma desde el panel, se ve aquí en unos segundos.
+  useEffect(() => {
+    if (transferStatus !== 'PENDING' || sale?.syncStatus !== 'APPLIED') return
+    const timer = setInterval(() => void refreshSale(id).then(reload, () => undefined), 15_000)
+    return () => clearInterval(timer)
+  }, [transferStatus, sale?.syncStatus, id])
+
   if (!sale || !settings) return <Screen>{null}</Screen>
+  const transferPayment = (sale.payload as { payments: PaymentPayload[] }).payments.find((p) => p.method === 'TRANSFER')
+  const synced = sale.syncStatus === 'APPLIED'
+  const due = sale.balanceDue ?? '0.00'
+  const tenderedOk = /^\d+(\.\d{1,2})?$/.test(tendered) && dec(tendered).gte(due)
 
   const lines = saleTicket(toTicketSale(sale), settings)
   // La mercancía se entrega y el ticket se imprime solo con la transferencia confirmada (§8).
-  const waitingTransfer = sale.hasTransfer
+  const waitingTransfer = transferStatus === 'PENDING' || transferStatus === 'REJECTED'
 
   const print = async () => {
     setPrinting(true)
@@ -60,9 +84,65 @@ export default function Venta() {
           <Notice tone="warn">{SYNC_LABEL[sale.syncStatus ?? 'PENDING']}: se envía sola en cuanto haya conexión.</Notice>
         )}
 
-        {waitingTransfer ? (
-          <Notice tone="warn">Esperando confirmación de la transferencia: no entregues la mercancía ni el ticket hasta que el supervisor la confirme.</Notice>
+        {transferStatus === 'PENDING' ? (
+          <Card>
+            <Text className="text-lg font-bold text-amber-ink">Esperando confirmación de la transferencia</Text>
+            <Text className="text-base text-ink-2">
+              {transferPayment ? `${money(transferPayment.amount)}${transferPayment.bankName ? ` · ${transferPayment.bankName}` : ''}${transferPayment.reference ? ` · ref. ${transferPayment.reference}` : ''}. ` : ''}
+              No entregues la mercancía hasta que el supervisor revise que el dinero llegó.
+            </Text>
+            {!synced ? (
+              <>
+                <Text className="text-sm text-muted">Primero la venta debe llegar al servidor.</Text>
+                <Button variant="white" disabled={noNetwork} onPress={() => void syncNow().then(reload)}>
+                  Sincronizar ahora
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button disabled={noNetwork} onPress={() => setSheet('confirm')}>
+                  Confirmar (supervisor)
+                </Button>
+                <Button variant="white" disabled={noNetwork} onPress={() => setSheet('reject')}>
+                  No llegó: rechazar
+                </Button>
+                <Button variant="white" disabled={noNetwork} onPress={() => void refreshSale(sale.id).then(reload, (e: unknown) => setTransferError(errorMessage(e)))}>
+                  Ya la confirmaron en el panel
+                </Button>
+              </>
+            )}
+            {noNetwork ? <Text className="text-sm text-muted">Sin conexión: conéctate al punto de acceso del supervisor.</Text> : null}
+          </Card>
         ) : null}
+        {transferStatus === 'REJECTED' ? (
+          <Card>
+            <Text className="text-lg font-bold text-red-ink">Transferencia rechazada</Text>
+            <Text className="text-base text-ink-2">Falta cobrar {money(due)}. Cóbralo en efectivo; si el cliente no paga, el supervisor cancela la venta en el panel.</Text>
+            <Field label="Recibido" keyboardType="decimal-pad" placeholder={due} value={tendered} onChangeText={(v) => setTendered(v.replace(',', '.'))} error={tendered && !tenderedOk ? 'No alcanza' : null} />
+            {tenderedOk && dec(tendered).gt(due) ? <Text className="text-2xl font-bold text-pine">Cambio: {money(dec(tendered).minus(due))}</Text> : null}
+            <Button
+              busy={collecting}
+              disabled={noNetwork || (!!tendered && !tenderedOk)}
+              onPress={async () => {
+                setCollecting(true)
+                setTransferError(null)
+                try {
+                  await collectCash(sale.id, due, tendered || due)
+                  setTendered('')
+                  await reload()
+                } catch (e) {
+                  setTransferError(errorMessage(e))
+                } finally {
+                  setCollecting(false)
+                }
+              }}
+            >
+              {`Cobrar ${money(due)} en efectivo`}
+            </Button>
+          </Card>
+        ) : null}
+        {transferStatus === 'CONFIRMED' && sale.hasTransfer ? <Notice tone="ok">Transferencia confirmada: ya se puede entregar la mercancía.</Notice> : null}
+        {transferError ? <Notice>{transferError}</Notice> : null}
 
         <TicketPreview lines={lines} />
 
@@ -90,6 +170,31 @@ export default function Venta() {
           )}
         </View>
       </ScrollView>
+      <AuthorizeSheet
+        visible={sheet === 'confirm'}
+        title="Confirmar transferencia"
+        canSubmit={!!transferPayment}
+        onClose={() => setSheet(null)}
+        onAuthorize={async (supervisor) => {
+          await confirmTransfer(sale.id, transferPayment!.id, supervisor)
+          await reload()
+        }}
+      >
+        <Text className="text-base text-ink-2">Revisa en la app del banco que llegaron {transferPayment ? money(transferPayment.amount) : ''} antes de confirmar.</Text>
+      </AuthorizeSheet>
+      <AuthorizeSheet
+        visible={sheet === 'reject'}
+        title="Rechazar transferencia"
+        canSubmit={!!transferPayment && !!rejectReason.trim()}
+        onClose={() => setSheet(null)}
+        onAuthorize={async (supervisor) => {
+          await rejectTransfer(sale.id, transferPayment!.id, rejectReason.trim(), supervisor)
+          setRejectReason('')
+          await reload()
+        }}
+      >
+        <Field label="Motivo" value={rejectReason} onChangeText={setRejectReason} maxLength={500} />
+      </AuthorizeSheet>
     </Screen>
   )
 }

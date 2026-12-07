@@ -99,6 +99,7 @@ export async function recordSale(input: { saleId: string; lines: CartLine[]; sal
       total: payload.total,
       cashChange: payments.some((p) => p.method === 'CASH') ? toAmount(cashChange) : null,
       hasTransfer: payments.some((p) => p.method === 'TRANSFER'),
+      transferStatus: payments.some((p) => p.method === 'TRANSFER') ? 'PENDING' : null,
       itemCount: input.lines.length,
       offlineElapsedMinutes: offline.elapsedMinutes,
       payload,
