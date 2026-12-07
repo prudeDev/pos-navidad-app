@@ -53,6 +53,9 @@ export default function Venta() {
   const lines = saleTicket(toTicketSale(sale), settings)
   // La mercancía se entrega y el ticket se imprime solo con la transferencia confirmada (§8).
   const waitingTransfer = transferStatus === 'PENDING' || transferStatus === 'REJECTED'
+  // Con vale, la venta vale hasta que el servidor canjea el saldo (§10.3): antes no se entrega ni se imprime.
+  const hasVoucher = (sale.payload as { payments: PaymentPayload[] }).payments.some((p) => p.method === 'STORE_CREDIT')
+  const waitingVoucher = hasVoucher && sale.syncStatus !== 'APPLIED' && sale.syncStatus !== 'REJECTED'
 
   const print = async () => {
     setPrinting(true)
@@ -84,6 +87,18 @@ export default function Venta() {
           <Notice tone="warn">{SYNC_LABEL[sale.syncStatus ?? 'PENDING']}: se envía sola en cuanto haya conexión.</Notice>
         )}
 
+        {waitingVoucher ? (
+          <Card>
+            <Text className="text-lg font-bold text-amber-ink">Esperando confirmación del vale</Text>
+            <Text className="text-base text-ink-2">No entregues la mercancía hasta que el servidor descuente el saldo del vale.</Text>
+            <Button variant="white" disabled={noNetwork} onPress={() => void syncNow().then(reload)}>
+              Enviar ahora
+            </Button>
+          </Card>
+        ) : null}
+        {hasVoucher && sale.syncStatus === 'REJECTED' ? (
+          <Notice>El vale no se pudo canjear ({sale.syncError ?? 'sin detalle'}). Esta venta no vale: haz una nueva y cobra con otro método.</Notice>
+        ) : null}
         {transferStatus === 'PENDING' ? (
           <Card>
             <Text className="text-lg font-bold text-amber-ink">Esperando confirmación de la transferencia</Text>
@@ -150,7 +165,7 @@ export default function Venta() {
         {sale.printedAt ? <Text className="text-center text-sm text-muted">Ticket impreso a las {new Date(sale.printedAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</Text> : null}
 
         <View className="gap-3">
-          {!waitingTransfer && sale.syncStatus !== 'REJECTED' ? (
+          {!waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED' ? (
             printingAvailable ? (
               <Button busy={printing} onPress={() => void print()}>
                 {sale.printedAt ? 'Reimprimir' : 'Imprimir'}
@@ -159,7 +174,7 @@ export default function Venta() {
               <Text className="text-center text-sm text-muted">La impresora Bluetooth solo funciona en Android.</Text>
             )
           ) : null}
-          {!nueva && !waitingTransfer && sale.syncStatus !== 'REJECTED' ? (
+          {!nueva && !waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED' ? (
             <Button variant="white" onPress={() => router.push({ pathname: '/(pos)/devolucion', params: { folio: sale.folio } })}>
               Devolver productos
             </Button>

@@ -41,6 +41,10 @@ export async function recordSale(input: { saleId: string; lines: CartLine[]; sal
   if (input.payments.some((p) => p.method === 'TRANSFER') && !(await isOnline())) {
     throw new SaleBlocked('Sin conexión no se aceptan transferencias: cobra en efectivo o conéctate al punto de acceso del supervisor.')
   }
+  // El vale se canjea en el servidor (§10.3): sin red no se acepta.
+  if (input.payments.some((p) => p.method === 'STORE_CREDIT') && !(await isOnline())) {
+    throw new SaleBlocked('Sin conexión no se pueden canjear vales.')
+  }
 
   const id = input.saleId
   const createdAt = new Date().toISOString()
