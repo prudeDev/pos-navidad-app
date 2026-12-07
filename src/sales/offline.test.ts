@@ -27,3 +27,10 @@ describe('pagos', () => {
   })
   test('la transferencia no lleva cambio', () => expect(toPayload({ method: 'TRANSFER', amount: '99.5', bankName: ' ', reference: 'R1' }, 'p2')).toMatchObject({ amount: '99.50', tenderedAmount: null, changeAmount: null, bankName: null, reference: 'R1' }))
 })
+
+describe('pago con vale', () => {
+  const voucher = (amount: string) => ({ method: 'STORE_CREDIT' as const, amount, tokenHash: 'h'.repeat(64), folio: 'A01-Q000001', available: '80.00' })
+  test('vale y efectivo suman el total', () => expect(paymentProblem(dec('150.00'), [voucher('80'), { method: 'CASH', amount: '70', tendered: '100' }])).toBeNull())
+  test('no más que el saldo del vale', () => expect(paymentProblem(dec('150.00'), [voucher('90'), { method: 'CASH', amount: '60', tendered: '60' }])).toMatch(/solo tiene 80.00/))
+  test('solo viaja el hash', () => expect(toPayload(voucher('80'), 'p3')).toMatchObject({ method: 'STORE_CREDIT', amount: '80.00', voucherTokenHash: 'h'.repeat(64), changeAmount: null }))
+})

@@ -2,6 +2,7 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { AuthorizeSheet } from '@/components/Authorize'
+import { type AppliedVoucher, VoucherSheet } from '@/components/VoucherSheet'
 import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
 import type { DiscountType } from '@/domain/sale'
 import { authorize } from '@/sales/authorize'
@@ -37,17 +38,23 @@ export default function Carrito() {
   const invalid = cart.lines.find((l) => quantityError(l))
   const totals = invalid ? null : cartTotals(cart.lines, cart.saleDiscount)
   const total = totals?.total ?? dec(0)
+  const [voucher, setVoucher] = useState<AppliedVoucher | null>(null)
+  const [voucherOpen, setVoucherOpen] = useState(false)
+  // Lo que cubre el vale (si el total bajó, como máximo el total) y lo que falta por cobrar.
+  const voucherAmount = voucher ? (dec(voucher.amount).gt(total) ? total : dec(voucher.amount)) : dec(0)
+  const due = total.minus(voucherAmount)
 
-  const payments: PaymentDraft[] = (() => {
+  const voucherPayment: PaymentDraft[] = voucher && voucherAmount.gt(0) ? [{ method: 'STORE_CREDIT', amount: toAmount(voucherAmount), tokenHash: voucher.tokenHash, folio: voucher.folio, available: voucher.available }] : []
+  const payments: PaymentDraft[] = voucherPayment.concat(due.lte(0) ? [] : (() => {
     const transfer = (amount: string): PaymentDraft => ({ method: 'TRANSFER', amount, bankName, reference })
-    if (mode === 'CASH') return [{ method: 'CASH', amount: toAmount(total), tendered: tendered || toAmount(total) }]
-    if (mode === 'TRANSFER') return [transfer(toAmount(total))]
-    if (!amountOk(cashPart) || dec(cashPart).lte(0) || dec(cashPart).gte(total)) return []
-    return [{ method: 'CASH', amount: toAmount(cashPart), tendered: toAmount(cashPart) }, transfer(toAmount(total.minus(cashPart)))]
-  })()
-  const tenderedError = mode === 'CASH' && tendered && (!amountOk(tendered) || dec(tendered).lt(total)) ? 'Lo recibido no alcanza' : null
-  const problem = invalid ? 'Revisa las cantidades' : mode === 'MIXED' && !payments.length ? 'Indica cuánto se paga en efectivo (menos que el total)' : paymentProblem(total, payments)
-  const change = mode === 'CASH' && tendered && amountOk(tendered) && dec(tendered).gte(total) ? dec(tendered).minus(total) : null
+    if (mode === 'CASH') return [{ method: 'CASH', amount: toAmount(due), tendered: tendered || toAmount(due) }]
+    if (mode === 'TRANSFER') return [transfer(toAmount(due))]
+    if (!amountOk(cashPart) || dec(cashPart).lte(0) || dec(cashPart).gte(due)) return []
+    return [{ method: 'CASH', amount: toAmount(cashPart), tendered: toAmount(cashPart) }, transfer(toAmount(due.minus(cashPart)))]
+  })())
+  const tenderedError = mode === 'CASH' && tendered && (!amountOk(tendered) || dec(tendered).lt(due)) ? 'Lo recibido no alcanza' : null
+  const problem = invalid ? 'Revisa las cantidades' : mode === 'MIXED' && due.gt(0) && payments.length === voucherPayment.length ? 'Indica cuánto se paga en efectivo (menos que lo que falta)' : paymentProblem(total, payments)
+  const change = mode === 'CASH' && tendered && amountOk(tendered) && dec(tendered).gte(due) ? dec(tendered).minus(due) : null
 
   const charge = async () => {
     if (!user?.id) return
@@ -147,7 +154,26 @@ export default function Carrito() {
           </Button>
         ) : null}
 
-        <View className="flex-row gap-2">
+        {voucher ? (
+          <Card>
+            <View className="flex-row items-center justify-between">
+              <Text className="text-base text-ink">
+                Vale {voucher.folio} · saldo {money(voucher.available)}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => setVoucher(null)}>
+                <Text className="font-bold text-red-ink">Quitar</Text>
+              </Pressable>
+            </View>
+            <Text className="text-lg font-bold text-pine">Se aplican {money(voucherAmount)}</Text>
+            {due.gt(0) ? <Text className="text-base text-muted">Falta {money(due)}: elige cómo se paga.</Text> : <Text className="text-base text-muted">El vale cubre toda la venta.</Text>}
+          </Card>
+        ) : cart.lines.length && totals ? (
+          <Button variant="white" disabled={noNetwork} onPress={() => setVoucherOpen(true)}>
+            {noNetwork ? 'Pagar con vale (requiere conexión)' : 'Pagar con vale'}
+          </Button>
+        ) : null}
+
+        <View className={`flex-row gap-2 ${due.lte(0) ? 'hidden' : ''}`}>
           {(
             [
               ['CASH', 'Efectivo'],
@@ -168,14 +194,14 @@ export default function Carrito() {
           ))}
         </View>
 
-        <Card>
+        <Card className={due.lte(0) ? 'hidden' : ''}>
           {mode === 'CASH' ? (
             <>
-              <Field label="Recibido" keyboardType="decimal-pad" placeholder={toAmount(total)} value={tendered} onChangeText={(v) => setTendered(v.replace(',', '.'))} error={tenderedError} hint="Vacío si pagan exacto" />
+              <Field label="Recibido" keyboardType="decimal-pad" placeholder={toAmount(due)} value={tendered} onChangeText={(v) => setTendered(v.replace(',', '.'))} error={tenderedError} hint="Vacío si pagan exacto" />
               {change ? <Text className="text-2xl font-bold text-pine">Cambio: {money(change)}</Text> : null}
             </>
           ) : null}
-          {mode === 'MIXED' ? <Field label="Parte en efectivo" keyboardType="decimal-pad" value={cashPart} onChangeText={(v) => setCashPart(v.replace(',', '.'))} hint={payments.length ? `Transferencia: ${money(total.minus(cashPart))}` : undefined} /> : null}
+          {mode === 'MIXED' ? <Field label="Parte en efectivo" keyboardType="decimal-pad" value={cashPart} onChangeText={(v) => setCashPart(v.replace(',', '.'))} hint={payments.length ? `Transferencia: ${money(due.minus(cashPart))}` : undefined} /> : null}
           {mode !== 'CASH' ? (
             <>
               <Field label="Banco (opcional)" value={bankName} onChangeText={setBankName} />
@@ -197,6 +223,7 @@ export default function Carrito() {
       </ScrollView>
       <LineDiscountSheet line={discountLine} onClose={() => setDiscountLine(null)} />
       <SaleDiscountSheet visible={saleDiscountOpen} onClose={() => setSaleDiscountOpen(false)} />
+      <VoucherSheet visible={voucherOpen} due={total} onApply={setVoucher} onClose={() => setVoucherOpen(false)} />
     </Screen>
   )
 }

@@ -16,7 +16,7 @@ export type TicketSale = {
   items: { quantity: string; presentationName: string; productName: string; unitPrice: string; lineTotal: string; discount: string }[]
   saleDiscount: string
   total: string
-  payments: { method: 'CASH' | 'TRANSFER'; amount: string; tenderedAmount: string | null; changeAmount: string | null }[]
+  payments: { method: 'CASH' | 'TRANSFER' | 'STORE_CREDIT'; amount: string; tenderedAmount: string | null; changeAmount: string | null }[]
 }
 
 export type TicketSettings = { businessName: string; returnPolicy: string }
@@ -78,7 +78,7 @@ export function saleTicket(sale: TicketSale, settings: TicketSettings): TicketLi
       if (p.tenderedAmount && p.tenderedAmount !== p.amount) out.push(...columns('  Recibido', money(p.tenderedAmount)).map(plain))
       if (p.changeAmount && Number(p.changeAmount) > 0) out.push(...columns('  Cambio', money(p.changeAmount)).map((t) => ({ text: t, bold: true })))
     } else {
-      out.push(...columns('Transferencia', money(p.amount)).map(plain))
+      out.push(...columns(p.method === 'STORE_CREDIT' ? 'Vale' : 'Transferencia', money(p.amount)).map(plain))
     }
   }
   out.push({ rule: true })
