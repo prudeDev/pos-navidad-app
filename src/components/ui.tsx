@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import type { ComponentProps, ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, type TextInputProps, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
@@ -31,12 +32,22 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
   return <View className={`gap-3 rounded-3xl bg-white p-5 ${className}`}>{children}</View>
 }
 
-type ButtonProps = { children: ReactNode; onPress?: () => void; variant?: 'primary' | 'white' | 'danger'; busy?: boolean; disabled?: boolean; accessibilityLabel?: string }
+type ButtonProps = {
+  children: ReactNode
+  onPress?: () => void
+  variant?: 'primary' | 'white' | 'danger' | 'soft' | 'outline'
+  icon?: ComponentProps<typeof Ionicons>['name']
+  busy?: boolean
+  disabled?: boolean
+  accessibilityLabel?: string
+  className?: string
+}
 
-export function Button({ children, onPress, variant = 'primary', busy, disabled, accessibilityLabel }: ButtonProps) {
+export function Button({ children, onPress, variant = 'primary', icon, busy, disabled, accessibilityLabel, className = '' }: ButtonProps) {
   const inactive = disabled || busy
-  const tone = { primary: 'bg-pine', white: 'bg-white', danger: 'bg-red-ink' }[variant]
-  const text = variant === 'white' ? 'text-ink' : 'text-white'
+  const tone = { primary: 'bg-pine', white: 'bg-white', danger: 'bg-red-ink', soft: 'bg-pine-soft', outline: 'border-2 border-pine bg-white' }[variant]
+  const text = { primary: 'text-white', white: 'text-ink', danger: 'text-white', soft: 'text-pine-dark', outline: 'text-pine' }[variant]
+  const color = { primary: '#fff', white: '#1C1F1B', danger: '#fff', soft: '#155438', outline: '#1F6E4A' }[variant]
   return (
     <Pressable
       accessibilityRole="button"
@@ -44,9 +55,9 @@ export function Button({ children, onPress, variant = 'primary', busy, disabled,
       accessibilityState={{ disabled: !!inactive, busy: !!busy }}
       disabled={inactive}
       onPress={onPress}
-      className={`h-14 flex-row items-center justify-center gap-2 rounded-full px-6 ${tone} ${inactive ? 'opacity-50' : 'active:opacity-80'}`}
+      className={`h-14 flex-row items-center justify-center gap-2 rounded-full px-6 ${tone} ${inactive ? 'opacity-50' : 'active:opacity-80'} ${className}`}
     >
-      {busy ? <ActivityIndicator color={variant === 'white' ? '#1C1F1B' : '#fff'} /> : null}
+      {busy ? <ActivityIndicator color={color} /> : icon ? <Ionicons name={icon} size={20} color={color} /> : null}
       <Text className={`text-base font-bold ${text}`}>{children}</Text>
     </Pressable>
   )

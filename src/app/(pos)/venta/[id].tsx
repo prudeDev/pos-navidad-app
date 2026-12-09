@@ -1,10 +1,11 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { AuthorizeSheet } from '@/components/Authorize'
 import { TicketPreview } from '@/components/TicketPreview'
-import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
+import { Button, Card, Field, Notice, Screen } from '@/components/ui'
 import { errorMessage } from '@/api/http'
 import { dec, money } from '@/domain/money'
 import { printingAvailable, printSale, ticketSettings } from '@/printing/printer'
@@ -15,6 +16,15 @@ import { localSale, SYNC_LABEL } from '@/sales/history'
 import type { PaymentPayload } from '@/sales/payments'
 import { collectCash, confirmTransfer, refreshSale, rejectTransfer } from '@/sales/transfers'
 import { syncNow, useSync } from '@/sync/engine'
+
+const METHOD_LABEL: Record<string, string> = { CASH: 'efectivo', TRANSFER: 'transferencia', STORE_CREDIT: 'vale' }
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+/** "hoy 08:14" o "8 dic 08:14". */
+function when(iso: string) {
+  const d = new Date(iso)
+  const day = d.toDateString() === new Date().toDateString() ? 'hoy' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
+  return `${day} ${hhmm(iso)}`
+}
 
 /**
  * Resultado de la venta: cambio, estado de envío y vista previa del ticket. Imprimir es opcional
@@ -46,7 +56,8 @@ export default function Venta() {
   }, [transferStatus, sale?.syncStatus, id])
 
   if (!sale || !settings) return <Screen>{null}</Screen>
-  const transferPayment = (sale.payload as { payments: PaymentPayload[] }).payments.find((p) => p.method === 'TRANSFER')
+  const payments = (sale.payload as { payments: PaymentPayload[] }).payments
+  const transferPayment = payments.find((p) => p.method === 'TRANSFER')
   const synced = sale.syncStatus === 'APPLIED'
   const due = sale.balanceDue ?? '0.00'
   const tenderedOk = /^\d+(\.\d{1,2})?$/.test(tendered) && dec(tendered).gte(due)
@@ -55,7 +66,7 @@ export default function Venta() {
   // La mercancía se entrega y el ticket se imprime solo con la transferencia confirmada (§8).
   const waitingTransfer = transferStatus === 'PENDING' || transferStatus === 'REJECTED'
   // Con vale, la venta vale hasta que el servidor canjea el saldo (§10.3): antes no se entrega ni se imprime.
-  const hasVoucher = (sale.payload as { payments: PaymentPayload[] }).payments.some((p) => p.method === 'STORE_CREDIT')
+  const hasVoucher = payments.some((p) => p.method === 'STORE_CREDIT')
   const waitingVoucher = hasVoucher && sale.syncStatus !== 'APPLIED' && sale.syncStatus !== 'REJECTED'
 
   const print = async () => {
@@ -71,22 +82,50 @@ export default function Venta() {
     }
   }
 
-  return (
-    <Screen>
-      <ScrollView contentContainerClassName="gap-4 pb-8">
-        <Title subtitle={`Folio ${sale.folio}`}>{nueva ? 'Venta registrada' : 'Venta'}</Title>
-        <Card className="items-center">
-          <Text className="text-4xl font-bold text-ink">{money(sale.total)}</Text>
-          {sale.cashChange && sale.cashChange !== '0.00' ? <Text className="text-3xl font-bold text-pine">Cambio {money(sale.cashChange)}</Text> : null}
-        </Card>
+  const cash = payments.find((p) => p.method === 'CASH')
+  const methods = [...new Set(payments.map((p) => METHOD_LABEL[p.method] ?? p.method.toLowerCase()))].join(' + ')
+  const hasChange = !!sale.cashChange && sale.cashChange !== '0.00'
+  const canHandOver = !waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED'
+  const status =
+    sale.syncStatus === 'APPLIED'
+      ? { box: 'bg-pine-soft', dot: 'bg-pine', text: 'text-pine-dark', label: 'Enviada al servidor' }
+      : { box: 'bg-amber-soft', dot: 'bg-amber', text: 'text-amber-ink', label: `${SYNC_LABEL[sale.syncStatus ?? 'PENDING']}: se envía sola en cuanto haya conexión` }
 
+  return (
+    <Screen className="pb-0">
+      <View className="flex-row items-center gap-3">
+        {nueva ? (
+          <View className="size-12 items-center justify-center rounded-full bg-pine">
+            <Ionicons name="checkmark" size={28} color="#fff" />
+          </View>
+        ) : (
+          <Pressable accessibilityRole="button" accessibilityLabel="Regresar" onPress={() => router.back()} className="size-11 items-center justify-center rounded-full bg-white active:bg-soft">
+            <Ionicons name="chevron-back" size={22} color="#1C1F1B" />
+          </Pressable>
+        )}
+        <View className="flex-1">
+          <Text className="text-2xl font-extrabold tracking-tight text-ink">{nueva ? 'Venta registrada' : 'Venta'}</Text>
+          <Text className="text-xs text-muted">
+            Folio {sale.folio} · {when(sale.createdAt)}
+          </Text>
+        </View>
+      </View>
+
+      <ScrollView contentContainerClassName="gap-3 pb-4" showsVerticalScrollIndicator={false}>
         {sale.syncStatus === 'REJECTED' ? (
           <Notice>El servidor rechazó la venta: {sale.syncError ?? 'sin detalle'}. Avisa al supervisor.</Notice>
-        ) : sale.syncStatus === 'APPLIED' ? (
-          <Notice tone="ok">Enviada al servidor.</Notice>
         ) : (
-          <Notice tone="warn">{SYNC_LABEL[sale.syncStatus ?? 'PENDING']}: se envía sola en cuanto haya conexión.</Notice>
+          <View accessibilityRole="alert" className={`flex-row items-center gap-2 rounded-2xl px-4 py-2.5 ${status.box}`}>
+            <View className={`size-2 rounded-full ${status.dot}`} />
+            <Text className={`flex-1 text-sm font-bold ${status.text}`}>{status.label}</Text>
+          </View>
         )}
+
+        <View className="gap-1 rounded-3xl bg-pine-deep px-5 py-4">
+          <Text className="text-sm text-white/70">{hasChange ? 'Entrega de cambio' : 'Total cobrado'}</Text>
+          <Text className="text-[44px] font-extrabold leading-[52px] text-white">{money(hasChange ? sale.cashChange! : sale.total)}</Text>
+          <Text className="text-sm text-white/70">{[hasChange && cash?.tenderedAmount ? `Recibió ${money(cash.tenderedAmount)}` : null, hasChange ? `total ${money(sale.total)}` : null, methods].filter(Boolean).join(' · ')}</Text>
+        </View>
 
         {waitingVoucher ? (
           <Card>
@@ -161,39 +200,36 @@ export default function Venta() {
         {transferError ? <Notice>{transferError}</Notice> : null}
 
         <TicketPreview lines={lines} />
-
         {printError ? <Notice>{printError}</Notice> : null}
-        {sale.printedAt ? <Text className="text-center text-sm text-muted">Ticket impreso a las {new Date(sale.printedAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</Text> : null}
+        {sale.printedAt ? <Text className="text-center text-sm text-muted">Ticket impreso a las {hhmm(sale.printedAt)}</Text> : null}
+      </ScrollView>
 
-        <View className="gap-3">
-          {!waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED' ? (
-            printingAvailable ? (
-              <Button busy={printing} onPress={() => void print()}>
+      <View className="-mx-5 gap-2 border-t border-line px-5 pb-2 pt-3">
+        {canHandOver ? (
+          <View className="flex-row gap-2">
+            {printingAvailable ? (
+              <Button variant="soft" icon="print-outline" className="flex-1 px-3" busy={printing} onPress={() => void print()}>
                 {sale.printedAt ? 'Reimprimir' : 'Imprimir'}
               </Button>
-            ) : null
-          ) : null}
-          {!waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED' ? (
-            <Button variant="white" onPress={() => void shareTicket(lines, `Ticket ${sale.folio}`).catch(() => undefined)}>
-              Compartir ticket
+            ) : null}
+            <Button variant="outline" icon="share-outline" className="flex-1 px-3" onPress={() => void shareTicket(lines, `Ticket ${sale.folio}`).catch(() => undefined)}>
+              Compartir
             </Button>
-          ) : null}
-          {!nueva && !waitingTransfer && !waitingVoucher && sale.syncStatus !== 'REJECTED' ? (
-            <Button variant="white" onPress={() => router.push({ pathname: '/(pos)/devolucion', params: { folio: sale.folio } })}>
-              Devolver productos
-            </Button>
-          ) : null}
-          {nueva ? (
-            <Button variant="white" onPress={() => router.replace('/(pos)')}>
-              {sale.printedAt || !printingAvailable ? 'Nueva venta' : 'No imprimir · Nueva venta'}
-            </Button>
-          ) : (
-            <Button variant="white" onPress={() => router.back()}>
-              Volver
-            </Button>
-          )}
-        </View>
-      </ScrollView>
+          </View>
+        ) : null}
+        {!nueva && canHandOver ? (
+          <Button variant="white" icon="arrow-undo-outline" onPress={() => router.push({ pathname: '/(pos)/devolucion', params: { folio: sale.folio } })}>
+            Devolver productos
+          </Button>
+        ) : null}
+        {nueva ? (
+          <Button onPress={() => router.replace('/(pos)')}>{sale.printedAt || !printingAvailable || !canHandOver ? 'Nueva venta' : 'No imprimir · Nueva venta'}</Button>
+        ) : (
+          <Button variant="white" onPress={() => router.back()}>
+            Volver
+          </Button>
+        )}
+      </View>
       <AuthorizeSheet
         visible={sheet === 'confirm'}
         title="Confirmar transferencia"

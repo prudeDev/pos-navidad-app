@@ -37,7 +37,7 @@ export async function currentSession(): Promise<CashSummary | null> {
 }
 
 /** Sesión que el celular conoce (de la última sincronización), para vender sin conexión. */
-export const knownSession = () => getValue<{ id: string; status: string } | null>(KEYS.cashSession)
+export const knownSession = () => getValue<{ id: string; status: string; openedAt?: string } | null>(KEYS.cashSession)
 
 export async function openSession(openingAmount: string, notes: string) {
   const s = await apiFetch<CashSummary>('/api/v1/cash-sessions', { method: 'POST', body: JSON.stringify({ openingAmount, notes: notes.trim() || null }) })
