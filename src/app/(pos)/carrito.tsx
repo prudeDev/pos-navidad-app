@@ -1,22 +1,26 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { AuthorizeSheet } from '@/components/Authorize'
 import { type AppliedVoucher, VoucherSheet } from '@/components/VoucherSheet'
-import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
+import { Button, Field, Notice, Screen } from '@/components/ui'
 import type { DiscountType } from '@/domain/sale'
 import { authorize } from '@/sales/authorize'
 import { lineDiscountProblem, linePercent, saleDiscountPreview } from '@/sales/discounts'
-import { dec, money, toAmount } from '@/domain/money'
+import { dec, money, multiply, toAmount } from '@/domain/money'
+import { cashSuggestions } from '@/sales/cash'
 import { recordSale, SaleBlocked } from '@/sales/record'
 import { type PaymentDraft, paymentProblem } from '@/sales/payments'
 import { useOffline } from '@/sales/useOffline'
 import { useSession } from '@/security/session'
-import { type CartLine, cartTotals, quantityError, useCart } from '@/stores/cart'
+import { type CartLine, cartTotals, finalPrice, quantityError, useCart } from '@/stores/cart'
 import { syncNow, useSync } from '@/sync/engine'
 
 type Mode = 'CASH' | 'TRANSFER' | 'MIXED'
 const amountOk = (v: string) => /^\d+(\.\d{1,2})?$/.test(v)
+/** Cantidad de la partida; 0 mientras está a medio escribir ("1.", ""). */
+const quantityOf = (l: CartLine) => (/^\d+(\.\d+)?$/.test(l.quantity) ? dec(l.quantity) : dec(0))
 
 /** Carrito y cobro: efectivo con cambio, transferencia o ambos. La venta se guarda aunque no haya red. */
 export default function Carrito() {
@@ -72,19 +76,41 @@ export default function Carrito() {
     }
   }
 
+  const suggestions = cashSuggestions(due)
+  const step = (l: CartLine, delta: 1 | -1) => {
+    const next = quantityOf(l).plus(delta)
+    if (next.lte(0)) cart.remove(l.key)
+    else cart.setQuantity(l.key, next.toString())
+  }
+  const showBreakdown = !!totals && (totals.itemDiscountTotal.gt(0) || !!cart.saleDiscount)
+
   return (
     <Screen>
-      <ScrollView contentContainerClassName="gap-4 pb-8" keyboardShouldPersistTaps="handled">
-        <Title subtitle={`${cart.lines.length} ${cart.lines.length === 1 ? 'producto' : 'productos'}`}>Cobrar</Title>
-        <Card>
-          {cart.lines.map((l) => {
+      <View className="flex-row items-center gap-3">
+        <Pressable accessibilityRole="button" accessibilityLabel="Regresar a Vender" onPress={() => router.back()} className="size-11 items-center justify-center rounded-full bg-white active:bg-soft">
+          <Ionicons name="chevron-back" size={22} color="#1C1F1B" />
+        </Pressable>
+        <View className="flex-1">
+          <Text className="text-2xl font-extrabold tracking-tight text-ink">Cobrar</Text>
+          <Text className="text-xs text-muted">{cart.lines.length === 1 ? '1 producto' : `${cart.lines.length} productos`}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Seguir agregando productos" onPress={() => router.back()} className="h-10 flex-row items-center gap-1 rounded-full border border-pine px-4 active:bg-pine-wash">
+          <Ionicons name="add" size={16} color="#1F6E4A" />
+          <Text className="text-sm font-bold text-pine">Agregar</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerClassName="gap-3 pb-4" keyboardShouldPersistTaps="handled">
+        <View className="gap-1 rounded-3xl bg-white p-4">
+          {cart.lines.map((l, i) => {
             const err = quantityError(l)
+            const lineTotal = err ? null : multiply(finalPrice(l), l.quantity)
             return (
-              <View key={l.key} className="gap-1 border-b border-line pb-3">
-                <View className="flex-row items-center justify-between gap-2">
+              <View key={l.key} className={`gap-1 py-2.5 ${i ? 'border-t border-line' : ''}`}>
+                <View className="flex-row items-center gap-2">
                   <View className="flex-1">
-                    <Text className="text-base font-bold text-ink">{l.productName}</Text>
-                    <Text className="text-sm text-muted">
+                    <Text className="text-[15px] font-bold leading-5 text-ink">{l.productName}</Text>
+                    <Text className="text-xs text-muted">
                       {l.presentationName} ·{' '}
                       {l.discount ? (
                         <>
@@ -94,137 +120,214 @@ export default function Carrito() {
                         money(l.unitPrice)
                       )}
                     </Text>
+                  </View>
+                  <View className="flex-row items-center gap-1 rounded-full bg-frame p-1">
                     <Pressable
                       accessibilityRole="button"
-                      disabled={noNetwork && !l.discount}
-                      onPress={() => (l.discount ? cart.setLineDiscount(l.key, undefined) : setDiscountLine(l))}
-                      className="self-start py-1"
+                      accessibilityLabel={quantityOf(l).lte(1) ? `Quitar ${l.productName}` : `Uno menos de ${l.productName}`}
+                      onPress={() => step(l, -1)}
+                      className="size-9 items-center justify-center rounded-full bg-white active:bg-soft"
                     >
-                      <Text className={`text-sm font-bold ${l.discount ? 'text-red-ink' : noNetwork ? 'text-faint' : 'text-pine'}`}>{l.discount ? 'Quitar descuento' : 'Descuento'}</Text>
+                      <Ionicons name={quantityOf(l).lte(1) ? 'trash-outline' : 'remove'} size={16} color="#1C1F1B" />
+                    </Pressable>
+                    <TextInput
+                      accessibilityLabel={`Cantidad de ${l.productName}`}
+                      keyboardType="decimal-pad"
+                      value={l.quantity}
+                      onChangeText={(q) => cart.setQuantity(l.key, q.replace(',', '.'))}
+                      // Sin el relleno de fuente de Android el número no se corta en un campo tan bajo.
+                      style={{ height: 36, minWidth: 40, paddingVertical: 0, paddingHorizontal: 4, fontSize: 16, includeFontPadding: false, textAlignVertical: 'center' }}
+                      className={`text-center font-bold ${err ? 'text-red-ink' : 'text-ink'}`}
+                    />
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Uno más de ${l.productName}`} onPress={() => step(l, 1)} className="size-9 items-center justify-center rounded-full bg-pine active:opacity-80">
+                      <Ionicons name="add" size={18} color="#fff" />
                     </Pressable>
                   </View>
-                  <TextInput
-                    accessibilityLabel={`Cantidad de ${l.productName}`}
-                    keyboardType="decimal-pad"
-                    value={l.quantity}
-                    onChangeText={(q) => cart.setQuantity(l.key, q.replace(',', '.'))}
-                    className={`h-12 w-20 rounded-xl border bg-frame text-center text-lg text-ink ${err ? 'border-red-ink' : 'border-line'}`}
-                  />
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Quitar ${l.productName}`} onPress={() => cart.remove(l.key)} className="h-12 w-12 items-center justify-center rounded-xl active:bg-red-soft">
-                    <Text className="text-xl font-bold text-red-ink">×</Text>
+                  <Text className="w-[84px] text-right text-[15px] font-bold text-ink">{lineTotal ? money(lineTotal) : '—'}</Text>
+                </View>
+                <View className="flex-row items-center justify-between">
+                  {err ? <Text className="text-xs text-red-ink">{err}</Text> : <View />}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={noNetwork && !l.discount}
+                    onPress={() => (l.discount ? cart.setLineDiscount(l.key, undefined) : setDiscountLine(l))}
+                    hitSlop={8}
+                  >
+                    <Text className={`text-xs font-bold ${l.discount ? 'text-red-ink' : noNetwork ? 'text-faint' : 'text-pine'}`}>{l.discount ? 'Quitar descuento' : 'Descuento en este producto'}</Text>
                   </Pressable>
                 </View>
-                {err ? <Text className="text-sm text-red-ink">{err}</Text> : null}
               </View>
             )
           })}
-          {totals && (totals.itemDiscountTotal.gt(0) || cart.saleDiscount) ? (
-            <>
-              <View className="flex-row justify-between">
-                <Text className="text-base text-muted">Subtotal</Text>
-                <Text className="text-base text-ink">{money(totals.subtotal)}</Text>
-              </View>
-              {totals.itemDiscountTotal.gt(0) ? (
-                <View className="flex-row justify-between">
-                  <Text className="text-base text-muted">Descuentos por producto</Text>
-                  <Text className="text-base text-pine">-{money(totals.itemDiscountTotal)}</Text>
-                </View>
-              ) : null}
-              {cart.saleDiscount ? (
-                <View className="flex-row items-center justify-between">
-                  <Pressable accessibilityRole="button" onPress={() => cart.setSaleDiscount(null)}>
-                    <Text className="text-base text-muted">
-                      Descuento general{cart.saleDiscount.type === 'PERCENTAGE' ? ` ${cart.saleDiscount.value} %` : ''} · <Text className="font-bold text-red-ink">Quitar</Text>
-                    </Text>
-                  </Pressable>
-                  <Text className="text-base text-pine">-{money(totals.saleDiscountTotal)}</Text>
-                </View>
-              ) : null}
-            </>
-          ) : null}
-          <View className="flex-row items-baseline justify-between">
-            <Text className="text-lg text-muted">Total</Text>
-            <Text className="text-3xl font-bold text-ink">{money(total)}</Text>
-          </View>
-        </Card>
+          {!cart.lines.length ? <Text className="py-6 text-center text-base text-muted">No hay productos en la venta.</Text> : null}
 
-        {!cart.saleDiscount && cart.lines.length && totals ? (
-          <Button variant="white" disabled={noNetwork} onPress={() => setSaleDiscountOpen(true)}>
-            {noNetwork ? 'Descuento general (requiere conexión)' : 'Descuento general'}
-          </Button>
-        ) : null}
-
-        {voucher ? (
-          <Card>
-            <View className="flex-row items-center justify-between">
-              <Text className="text-base text-ink">
-                Vale {voucher.folio} · saldo {money(voucher.available)}
-              </Text>
-              <Pressable accessibilityRole="button" onPress={() => setVoucher(null)}>
-                <Text className="font-bold text-red-ink">Quitar</Text>
-              </Pressable>
+          {cart.lines.length && totals ? (
+            <View className="flex-row gap-2 pt-2">
+              {!cart.saleDiscount ? (
+                <DashedButton disabled={noNetwork} onPress={() => setSaleDiscountOpen(true)}>
+                  {noNetwork ? 'Descuento (con conexión)' : 'Descuento'}
+                </DashedButton>
+              ) : null}
+              {!voucher ? (
+                <DashedButton disabled={noNetwork} onPress={() => setVoucherOpen(true)}>
+                  {noNetwork ? 'Vale (con conexión)' : 'Pagar con vale'}
+                </DashedButton>
+              ) : null}
             </View>
-            <Text className="text-lg font-bold text-pine">Se aplican {money(voucherAmount)}</Text>
-            {due.gt(0) ? <Text className="text-base text-muted">Falta {money(due)}: elige cómo se paga.</Text> : <Text className="text-base text-muted">El vale cubre toda la venta.</Text>}
-          </Card>
-        ) : cart.lines.length && totals ? (
-          <Button variant="white" disabled={noNetwork} onPress={() => setVoucherOpen(true)}>
-            {noNetwork ? 'Pagar con vale (requiere conexión)' : 'Pagar con vale'}
-          </Button>
-        ) : null}
-
-        <View className={`flex-row gap-2 ${due.lte(0) ? 'hidden' : ''}`}>
-          {(
-            [
-              ['CASH', 'Efectivo'],
-              ['TRANSFER', 'Transferencia'],
-              ['MIXED', 'Mixto'],
-            ] as const
-          ).map(([m, label]) => (
-            <Pressable
-              key={m}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: mode === m, disabled: noNetwork && m !== 'CASH' }}
-              disabled={noNetwork && m !== 'CASH'}
-              onPress={() => setMode(m)}
-              className={`h-12 flex-1 items-center justify-center rounded-full ${mode === m ? 'bg-ink' : 'bg-white'} ${noNetwork && m !== 'CASH' ? 'opacity-40' : ''}`}
-            >
-              <Text className={`font-bold ${mode === m ? 'text-white' : 'text-ink'}`}>{label}</Text>
-            </Pressable>
-          ))}
+          ) : null}
         </View>
 
-        <Card className={due.lte(0) ? 'hidden' : ''}>
-          {mode === 'CASH' ? (
-            <>
-              <Field label="Recibido" keyboardType="decimal-pad" placeholder={toAmount(due)} value={tendered} onChangeText={(v) => setTendered(v.replace(',', '.'))} error={tenderedError} hint="Vacío si pagan exacto" />
-              {change ? <Text className="text-2xl font-bold text-pine">Cambio: {money(change)}</Text> : null}
-            </>
-          ) : null}
-          {mode === 'MIXED' ? <Field label="Parte en efectivo" keyboardType="decimal-pad" value={cashPart} onChangeText={(v) => setCashPart(v.replace(',', '.'))} hint={payments.length ? `Transferencia: ${money(due.minus(cashPart))}` : undefined} /> : null}
-          {mode !== 'CASH' ? (
-            <>
-              <Field label="Banco (opcional)" value={bankName} onChangeText={setBankName} />
-              <Field label="Referencia (opcional)" autoCapitalize="characters" value={reference} onChangeText={setReference} hint="La transferencia queda pendiente hasta que la confirme el supervisor" />
-            </>
-          ) : null}
-        </Card>
+        {showBreakdown && totals ? (
+          <View className="gap-1.5 rounded-3xl bg-white px-4 py-3">
+            <Row label="Subtotal" value={money(totals.subtotal)} />
+            {totals.itemDiscountTotal.gt(0) ? <Row label="Descuentos por producto" value={`-${money(totals.itemDiscountTotal)}`} tone="pine" /> : null}
+            {cart.saleDiscount ? (
+              <View className="flex-row items-center justify-between">
+                <Pressable accessibilityRole="button" onPress={() => cart.setSaleDiscount(null)}>
+                  <Text className="text-sm text-muted">
+                    Descuento general{cart.saleDiscount.type === 'PERCENTAGE' ? ` ${cart.saleDiscount.value} %` : ''} · <Text className="font-bold text-red-ink">Quitar</Text>
+                  </Text>
+                </Pressable>
+                <Text className="text-sm font-bold text-pine">-{money(totals.saleDiscountTotal)}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View className="flex-row items-center justify-between rounded-3xl bg-pine px-5 py-5">
+          <Text className="text-base font-semibold text-white/85">Total</Text>
+          <Text className="text-[34px] font-extrabold text-white">{money(total)}</Text>
+        </View>
+
+        {voucher ? (
+          <View className="gap-1 rounded-3xl bg-white p-4">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-sm text-ink">
+                Vale {voucher.folio} · saldo {money(voucher.available)}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => setVoucher(null)} hitSlop={8}>
+                <Text className="text-sm font-bold text-red-ink">Quitar</Text>
+              </Pressable>
+            </View>
+            <Text className="text-lg font-extrabold text-pine">Se aplican {money(voucherAmount)}</Text>
+            <Text className="text-sm text-muted">{due.gt(0) ? `Falta ${money(due)}: elige cómo se paga.` : 'El vale cubre toda la venta.'}</Text>
+          </View>
+        ) : null}
+
+        {due.gt(0) ? (
+          <>
+            <View className="flex-row gap-1 rounded-full bg-white p-1">
+              {(
+                [
+                  ['CASH', 'Efectivo'],
+                  ['TRANSFER', 'Transferencia'],
+                  ['MIXED', 'Mixto'],
+                ] as const
+              ).map(([m, label]) => (
+                <Pressable
+                  key={m}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: mode === m, disabled: noNetwork && m !== 'CASH' }}
+                  disabled={noNetwork && m !== 'CASH'}
+                  onPress={() => setMode(m)}
+                  className={`h-11 flex-1 items-center justify-center rounded-full ${mode === m ? 'bg-pine-deep' : ''} ${noNetwork && m !== 'CASH' ? 'opacity-40' : ''}`}
+                >
+                  <Text className={`text-sm font-bold ${mode === m ? 'text-white' : 'text-ink-2'}`}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View className="gap-3 rounded-3xl bg-white p-4">
+              {mode === 'CASH' ? (
+                <>
+                  <Text className="text-sm font-bold text-ink-2">¿Con cuánto paga?</Text>
+                  <View className="flex-row gap-2">
+                    {[['', 'Exacto'] as const, ...suggestions.map((v) => [v, money(v).replace('.00', '')] as const)].map(([value, label]) => {
+                      const active = tendered === value || (value !== '' && amountOk(tendered) && dec(tendered).eq(value))
+                      return (
+                        <Pressable
+                          key={label}
+                          accessibilityRole="radio"
+                          accessibilityLabel={value ? `Paga con ${money(value)}` : 'Paga exacto'}
+                          accessibilityState={{ selected: active }}
+                          onPress={() => setTendered(value)}
+                          className={`h-12 flex-1 items-center justify-center rounded-2xl ${active ? 'border-2 border-pine bg-pine-wash' : 'bg-frame'}`}
+                        >
+                          <Text className={`text-sm font-bold ${active ? 'text-pine-dark' : 'text-ink'}`}>{label}</Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                  <View className="flex-row items-center gap-3">
+                    <Text className="text-sm text-muted">Otra cantidad</Text>
+                    <TextInput
+                      accessibilityLabel="Recibido"
+                      keyboardType="decimal-pad"
+                      placeholder={toAmount(due)}
+                      placeholderTextColor="#8C8F86"
+                      value={tendered}
+                      onChangeText={(v) => setTendered(v.replace(',', '.'))}
+                      className={`h-12 flex-1 rounded-2xl bg-frame px-4 text-right text-lg font-bold text-ink ${tenderedError ? 'border border-red-ink' : ''}`}
+                    />
+                  </View>
+                  {tenderedError ? <Text className="text-sm text-red-ink">{tenderedError}</Text> : null}
+                  <View className="flex-row items-center justify-between rounded-2xl bg-pine-soft px-4 py-3">
+                    <Text className="text-base font-semibold text-pine-dark">Cambio</Text>
+                    <Text className="text-[28px] font-extrabold text-pine-dark">{money(change ?? 0)}</Text>
+                  </View>
+                </>
+              ) : null}
+              {mode === 'MIXED' ? (
+                <Field label="Parte en efectivo" keyboardType="decimal-pad" value={cashPart} onChangeText={(v) => setCashPart(v.replace(',', '.'))} hint={payments.length > voucherPayment.length ? `Transferencia: ${money(due.minus(cashPart))}` : undefined} />
+              ) : null}
+              {mode !== 'CASH' ? (
+                <>
+                  <Field label="Banco (opcional)" value={bankName} onChangeText={setBankName} />
+                  <Field label="Referencia (opcional)" autoCapitalize="characters" value={reference} onChangeText={setReference} hint="La transferencia queda pendiente hasta que la confirme el supervisor" />
+                </>
+              ) : null}
+            </View>
+          </>
+        ) : null}
 
         {noNetwork ? <Text className="text-center text-sm text-muted">Sin conexión solo se cobra en efectivo.</Text> : null}
         {offline?.level === 'blocked' ? <Notice>Pasó el tiempo máximo sin conexión: sincroniza antes de seguir vendiendo.</Notice> : null}
         {error ? <Notice>{error}</Notice> : null}
+      </ScrollView>
+
+      <View className="gap-1.5 pb-2">
         <Button busy={busy} disabled={!!problem || !cart.lines.length || offline?.level === 'blocked'} onPress={() => void charge()}>
           {`Cobrar ${money(total)}`}
         </Button>
         {problem && cart.lines.length ? <Text className="text-center text-sm text-muted">{problem}</Text> : null}
-        <Button variant="white" onPress={() => router.back()}>
-          Seguir agregando
-        </Button>
-      </ScrollView>
+      </View>
       <LineDiscountSheet line={discountLine} onClose={() => setDiscountLine(null)} />
       <SaleDiscountSheet visible={saleDiscountOpen} onClose={() => setSaleDiscountOpen(false)} />
       <VoucherSheet visible={voucherOpen} due={total} onApply={setVoucher} onClose={() => setVoucherOpen(false)} />
     </Screen>
+  )
+}
+
+function DashedButton({ children, onPress, disabled }: { children: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={`h-11 flex-1 items-center justify-center rounded-full border border-dashed border-faint ${disabled ? 'opacity-50' : 'active:bg-frame'}`}
+    >
+      <Text className="text-sm font-semibold text-ink-2">{children}</Text>
+    </Pressable>
+  )
+}
+
+function Row({ label, value, tone }: { label: string; value: string; tone?: 'pine' }) {
+  return (
+    <View className="flex-row justify-between">
+      <Text className="text-sm text-muted">{label}</Text>
+      <Text className={`text-sm font-bold ${tone === 'pine' ? 'text-pine' : 'text-ink'}`}>{value}</Text>
+    </View>
   )
 }
 
