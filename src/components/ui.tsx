@@ -78,6 +78,18 @@ export function Field({ label, hint, error, ...input }: TextInputProps & { label
   )
 }
 
+/** Arcos concéntricos tenues de los fondos verdes; el contenedor debe llevar `overflow-hidden`. */
+export function Rings({ x, y, count = 10, step = 44 }: { x: number; y: number; count?: number; step?: number }) {
+  return (
+    <View pointerEvents="none" className="absolute inset-0">
+      {Array.from({ length: count }, (_, i) => {
+        const r = step * (i + 1)
+        return <View key={i} style={{ position: 'absolute', left: x - r, top: y - r, width: r * 2, height: r * 2, borderRadius: r, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)' }} />
+      })}
+    </View>
+  )
+}
+
 export function Notice({ children, tone = 'error' }: { children: ReactNode; tone?: 'error' | 'ok' | 'warn' }) {
   const style = { error: 'bg-red-soft text-red-ink', ok: 'bg-pine-soft text-pine-dark', warn: 'bg-amber-soft text-amber-ink' }[tone]
   return (
