@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native'
 import { ApiError, errorMessage, OfflineError } from '@/api/http'
 import { AuthorizeSheet } from '@/components/Authorize'
+import { BottomNav } from '@/components/BottomNav'
 import { Button, Card, Field, Notice, Screen, Title } from '@/components/ui'
 import { dec, money, toAmount } from '@/domain/money'
 import { newId } from '@/lib/id'
@@ -88,14 +89,14 @@ export default function Devolucion() {
   }
 
   return (
-    <Screen>
+    <Screen footer={<BottomNav current="devolucion" />}>
       <ScrollView contentContainerClassName="gap-4 pb-8" keyboardShouldPersistTaps="handled">
         <Title subtitle="El reembolso se da en vale; en efectivo solo con autorización y conexión.">Devolución</Title>
         <View className="flex-row gap-2">
           <TextInput
             accessibilityLabel="Folio de la venta"
             placeholder="Folio del ticket (A01-V000123)"
-            placeholderTextColor="#A3ABA6"
+            placeholderTextColor="#8C8F86"
             autoCapitalize="characters"
             autoCorrect={false}
             value={folio}
@@ -140,7 +141,7 @@ export default function Devolucion() {
                               accessibilityLabel={`Cantidad a devolver de ${item.productName}`}
                               keyboardType="decimal-pad"
                               placeholder="0"
-                              placeholderTextColor="#A3ABA6"
+                              placeholderTextColor="#8C8F86"
                               value={q}
                               onChangeText={(v) => setQuantities((s) => ({ ...s, [item.saleItemId]: v.replace(',', '.') }))}
                               className={`h-12 w-24 rounded-xl border bg-frame text-center text-lg text-ink ${err ? 'border-red-ink' : 'border-line'}`}
@@ -201,9 +202,6 @@ export default function Devolucion() {
           </>
         ) : null}
         {error ? <Notice>{error}</Notice> : null}
-        <Button variant="white" onPress={() => router.back()}>
-          Volver
-        </Button>
       </ScrollView>
       <AuthorizeSheet
         visible={cashOpen}

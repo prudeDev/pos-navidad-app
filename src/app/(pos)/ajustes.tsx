@@ -3,6 +3,7 @@ import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { catalogSize } from '@/catalog/search'
+import { BottomNav } from '@/components/BottomNav'
 import { Button, Card, Notice, Screen, Title } from '@/components/ui'
 import { APP_VERSION } from '@/config'
 import { selectedPrinter } from '@/printing/printer'
@@ -39,7 +40,7 @@ export default function Ajustes() {
   ]
 
   return (
-    <Screen>
+    <Screen footer={<BottomNav current="ajustes" />}>
       <ScrollView contentContainerClassName="gap-4 pb-8">
         <Title>Ajustes</Title>
         <Card>
@@ -78,9 +79,6 @@ export default function Ajustes() {
           Cerrar sesión
         </Button>
         {sync.pending > 0 ? <Text className="text-center text-sm text-muted">Para cerrar sesión primero deben enviarse las operaciones pendientes.</Text> : null}
-        <Button variant="white" onPress={() => router.back()}>
-          Volver
-        </Button>
       </ScrollView>
     </Screen>
   )

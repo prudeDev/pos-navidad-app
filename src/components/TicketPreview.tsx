@@ -38,7 +38,7 @@ function Qr({ data }: { data: string }) {
         {Array.from({ length: n }, (_, r) => (
           <View key={r} className="flex-row">
             {Array.from({ length: n }, (_, c) => (
-              <View key={c} style={{ width: 4, height: 4, backgroundColor: qr.isDark(r, c) ? '#151A17' : '#fff' }} />
+              <View key={c} style={{ width: 4, height: 4, backgroundColor: qr.isDark(r, c) ? '#1C1F1B' : '#fff' }} />
             ))}
           </View>
         ))}

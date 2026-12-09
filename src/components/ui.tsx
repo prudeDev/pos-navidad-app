@@ -4,10 +4,16 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 
 /** Componentes base con los mismos colores del panel; botones grandes para usarse de pie con una mano. */
 
-export function Screen({ children, className = '' }: { children: ReactNode; className?: string }) {
+/** `footer` va pegado abajo, fuera del margen lateral (la barra de navegación). */
+export function Screen({ children, className = '', footer }: { children: ReactNode; className?: string; footer?: ReactNode }) {
   return (
-    <SafeAreaView className="flex-1 bg-frame" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-frame" edges={footer ? ['top'] : ['top', 'bottom']}>
       <View className={`flex-1 gap-4 px-5 pt-4 ${className}`}>{children}</View>
+      {footer ? (
+        <SafeAreaView edges={['bottom']} className="bg-white">
+          {footer}
+        </SafeAreaView>
+      ) : null}
     </SafeAreaView>
   )
 }
@@ -40,7 +46,7 @@ export function Button({ children, onPress, variant = 'primary', busy, disabled,
       onPress={onPress}
       className={`h-14 flex-row items-center justify-center gap-2 rounded-full px-6 ${tone} ${inactive ? 'opacity-50' : 'active:opacity-80'}`}
     >
-      {busy ? <ActivityIndicator color={variant === 'white' ? '#151A17' : '#fff'} /> : null}
+      {busy ? <ActivityIndicator color={variant === 'white' ? '#1C1F1B' : '#fff'} /> : null}
       <Text className={`text-base font-bold ${text}`}>{children}</Text>
     </Pressable>
   )
@@ -52,7 +58,7 @@ export function Field({ label, hint, error, ...input }: TextInputProps & { label
       <Text className="text-sm font-bold text-ink-2">{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        placeholderTextColor="#A3ABA6"
+        placeholderTextColor="#8C8F86"
         className={`h-14 rounded-2xl border bg-frame px-4 text-lg text-ink ${error ? 'border-red-ink' : 'border-line'}`}
         {...input}
       />
