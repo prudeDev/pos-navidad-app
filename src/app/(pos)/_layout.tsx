@@ -21,7 +21,7 @@ export default function PosLayout() {
     <View className="flex-1" onTouchStart={markActivity}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F6F3EC' } }} />
       {locked ? (
-        <View className="absolute inset-0 bg-frame">
+        <View className="absolute inset-0 bg-pine-deep">
           <LockScreen />
         </View>
       ) : null}
