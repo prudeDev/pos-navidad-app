@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, router } from 'expo-router'
+import { Link } from 'expo-router'
 import { FlatList, Pressable, Text, View } from 'react-native'
-import { Button, Screen, Title } from '@/components/ui'
+import { BottomNav } from '@/components/BottomNav'
+import { Screen, Title } from '@/components/ui'
 import { dec, money } from '@/domain/money'
 import { salesSince, SYNC_LABEL } from '@/sales/history'
 import { useSync } from '@/sync/engine'
@@ -18,7 +19,7 @@ export default function Ventas() {
   const total = data.reduce((s, v) => s.plus(v.total), dec(0))
 
   return (
-    <Screen>
+    <Screen footer={<BottomNav current="ventas" />}>
       <Title subtitle={`${data.length} ventas · ${money(total)}`}>Ventas de hoy</Title>
       <FlatList
         data={data}
@@ -42,9 +43,6 @@ export default function Ventas() {
           </Link>
         )}
       />
-      <Button variant="white" onPress={() => router.back()}>
-        Volver
-      </Button>
     </Screen>
   )
 }

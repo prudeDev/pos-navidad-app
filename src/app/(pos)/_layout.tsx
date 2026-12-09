@@ -19,7 +19,7 @@ export default function PosLayout() {
   if (!user) return <Redirect href="/login" />
   return (
     <View className="flex-1" onTouchStart={markActivity}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F2F3F1' } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F6F3EC' } }} />
       {locked ? (
         <View className="absolute inset-0 bg-frame">
           <LockScreen />

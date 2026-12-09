@@ -52,13 +52,13 @@ function Ready({ database }: { database: Database }) {
   }, [success])
   if (error) return <Fatal message={`No se pudo preparar la base local: ${error.message}`} />
   if (!success || !restored) return <Loading />
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F2F3F1' } }} />
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F6F3EC' } }} />
 }
 
 function Loading() {
   return (
     <View className="flex-1 items-center justify-center bg-frame">
-      <ActivityIndicator size="large" color="#1F7A4D" />
+      <ActivityIndicator size="large" color="#1F6E4A" />
     </View>
   )
 }
