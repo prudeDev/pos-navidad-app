@@ -21,6 +21,7 @@
         "buildType": "apk"
       },
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://posnavidad.duckdns.org",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
