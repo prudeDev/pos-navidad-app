@@ -11,6 +11,8 @@ export type CatalogHit = {
   categoryId: string | null
   unit: string
   basePrecision: number
+  /** Ruta del API ("/api/v1/products/…/image?v=…"); se completa con `imageUri`. */
+  imageUrl: string | null
   presentations: { id: string; name: string; salePrice: string; factorToBase: string; isBase: boolean }[]
 }
 
@@ -63,6 +65,7 @@ export async function searchCatalog(query: string, options: { categoryId?: strin
       categoryId: product.categoryId,
       unit: unit ?? '',
       basePrecision: precision ?? 0,
+      imageUrl: product.imageUrl,
       presentations: pres
         .filter((p) => p.productId === product.id)
         .map((p) => ({ id: p.id, name: p.name, salePrice: p.salePrice, factorToBase: p.factorToBase, isBase: p.isBase })),

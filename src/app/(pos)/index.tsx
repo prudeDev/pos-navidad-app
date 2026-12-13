@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { Link, router } from 'expo-router'
 import { useDeferredValue, useRef, useState } from 'react'
-import { FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { FlatList, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { knownSession } from '@/cash/session'
+import { useImageUri } from '@/catalog/image'
 import { type CatalogHit, searchCatalog, sellableCategories } from '@/catalog/search'
 import { BottomNav } from '@/components/BottomNav'
 import { Notice, Screen } from '@/components/ui'
@@ -12,7 +13,7 @@ import { dec, money } from '@/domain/money'
 import { useOffline } from '@/sales/useOffline'
 import { deviceIdentity } from '@/security/device'
 import { lock } from '@/security/lock'
-import { useSession } from '@/security/session'
+import { session, useSession } from '@/security/session'
 import { cartTotals, useCart } from '@/stores/cart'
 import { useSync } from '@/sync/engine'
 
@@ -87,6 +88,11 @@ export default function Vender() {
           <View className={`size-2 rounded-full ${dot}`} />
           <Text className={`text-xs font-bold ${syncTone.split(' ')[1]}`}>{syncLabel}</Text>
         </Pressable>
+        {session.can('PRODUCTS_CREATE') ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Agregar un producto al catálogo" onPress={() => router.push('/(pos)/producto-nuevo')} className="size-11 items-center justify-center rounded-full bg-white active:bg-soft">
+            <Ionicons name="add" size={24} color="#1C1F1B" />
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Bloquear la app" onPress={() => lock.lock()} className="size-11 items-center justify-center rounded-full bg-white active:bg-soft">
           <Ionicons name="lock-closed-outline" size={20} color="#1C1F1B" />
         </Pressable>
@@ -215,6 +221,7 @@ function ProductCard({ item, count, onPress }: { item: CatalogHit; count: Return
   const base = item.presentations.find((p) => p.isBase) ?? item.presentations[0]!
   const several = item.presentations.length > 1
   const selected = count.gt(0)
+  const image = useImageUri(item.imageUrl)
   return (
     <Pressable
       accessibilityRole="button"
@@ -222,6 +229,7 @@ function ProductCard({ item, count, onPress }: { item: CatalogHit; count: Return
       onPress={onPress}
       className={`min-h-[132px] flex-1 justify-between gap-2 rounded-3xl bg-white p-3.5 active:opacity-80 ${selected ? 'border-2 border-pine' : 'border-2 border-transparent'}`}
     >
+      {image ? <Image source={{ uri: image }} accessibilityIgnoresInvertColors resizeMode="cover" className="-mx-1.5 -mt-1.5 h-24 rounded-2xl bg-pine-wash" /> : null}
       <View className="gap-1">
         <View className="h-6 flex-row items-center justify-between gap-2">
           <Text numberOfLines={1} className="flex-1 text-[11px] uppercase text-muted">

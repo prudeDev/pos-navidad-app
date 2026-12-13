@@ -60,3 +60,29 @@ export function errorMessage(error: unknown): string {
   if (error instanceof ApiError || error instanceof OfflineError) return error.message
   return 'Ocurrió un error inesperado.'
 }
+
+/**
+ * Sube un archivo del celular (por ejemplo, la foto de un producto) como multipart en el campo `file`.
+ * Va por XMLHttpRequest porque el fetch de Expo no acepta partes `{ uri }` en un FormData.
+ */
+export async function uploadFile(path: string, uri: string, type: string, method = 'PUT'): Promise<unknown> {
+  const url = `${await apiUrl()}${path}`
+  const attempt = (token: string | null) =>
+    new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const form = new FormData()
+      form.append('file', { uri, name: uri.split('/').pop() || 'archivo', type } as unknown as Blob)
+      const xhr = new XMLHttpRequest()
+      xhr.open(method, url)
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+      xhr.timeout = 60_000
+      xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
+      xhr.onerror = () => reject(new OfflineError())
+      xhr.ontimeout = () => reject(new OfflineError())
+      xhr.send(form)
+    })
+  let r = await attempt(session.accessToken())
+  if (r.status === 401 && (await session.refresh())) r = await attempt(session.accessToken())
+  const body = r.text ? (JSON.parse(r.text) as unknown) : undefined
+  if (r.status < 200 || r.status >= 300) throw new ApiError(r.status, (body as Record<string, unknown>) ?? {})
+  return body
+}
