@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { AuthorizeSheet } from '@/components/Authorize'
+import { QrCode } from '@/components/QrCode'
 import { type AppliedVoucher, VoucherSheet } from '@/components/VoucherSheet'
 import { Button, Field, Notice, Screen } from '@/components/ui'
 import type { DiscountType } from '@/domain/sale'
@@ -10,6 +12,7 @@ import { authorize } from '@/sales/authorize'
 import { lineDiscountProblem, linePercent, saleDiscountPreview } from '@/sales/discounts'
 import { dec, money, multiply, toAmount } from '@/domain/money'
 import { cashSuggestions } from '@/sales/cash'
+import { type BankAccount, bankAccount, bankQrText, groupDigits } from '@/sales/bank'
 import { recordSale, SaleBlocked } from '@/sales/record'
 import { type PaymentDraft, paymentProblem } from '@/sales/payments'
 import { useOffline } from '@/sales/useOffline'
@@ -282,6 +285,7 @@ export default function Carrito() {
               ) : null}
               {mode !== 'CASH' ? (
                 <>
+                  <TransferAccount />
                   <Field label="Banco (opcional)" value={bankName} onChangeText={setBankName} />
                   <Field label="Referencia (opcional)" autoCapitalize="characters" value={reference} onChangeText={setReference} hint="La transferencia queda pendiente hasta que la confirme el supervisor" />
                 </>
@@ -441,5 +445,44 @@ function SaleDiscountSheet({ visible, onClose }: { visible: boolean; onClose: ()
       />
       <Field label="Motivo" value={reason} onChangeText={setReason} maxLength={500} />
     </AuthorizeSheet>
+  )
+}
+
+/** Datos de la cuenta para que el cliente transfiera: los lee en pantalla o escanea el QR con su cámara. */
+function TransferAccount() {
+  const account = useQuery({ queryKey: ['bank-account'], queryFn: bankAccount })
+  const [showQr, setShowQr] = useState(true)
+  const a: BankAccount | null | undefined = account.data
+  if (!a) return account.isSuccess ? <Text className="text-sm text-muted">Pide al administrador que capture la cuenta para transferencias en el panel.</Text> : null
+  const rows: [string, string][] = [
+    ['Banco', a.bank],
+    ['Titular', a.holder],
+    ['CLABE', groupDigits(a.clabe)],
+    ['Cuenta', a.accountNumber],
+    ['Tarjeta', groupDigits(a.cardNumber)],
+  ].filter(([, v]) => v) as [string, string][]
+  return (
+    <View className="gap-2 rounded-2xl bg-pine-wash p-4">
+      <View className="flex-row items-center justify-between">
+        <Text className="text-base font-bold text-pine-deep">Datos para transferir</Text>
+        <Pressable accessibilityRole="button" onPress={() => setShowQr((v) => !v)} hitSlop={8}>
+          <Text className="text-sm font-bold text-pine">{showQr ? 'Ocultar QR' : 'Mostrar QR'}</Text>
+        </Pressable>
+      </View>
+      {rows.map(([label, value]) => (
+        <View key={label} className="flex-row justify-between gap-3">
+          <Text className="text-sm text-muted">{label}</Text>
+          <Text selectable className="flex-1 text-right text-base font-bold text-ink">
+            {value}
+          </Text>
+        </View>
+      ))}
+      {showQr ? (
+        <>
+          <QrCode data={bankQrText(a)} label="QR con los datos de la cuenta" cell={4} />
+          <Text className="text-center text-xs text-muted">El cliente lo escanea con la cámara de su celular y copia los datos en su app del banco.</Text>
+        </>
+      ) : null}
+    </View>
   )
 }
